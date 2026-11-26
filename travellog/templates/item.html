@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% from "_macros.html" import trip_table with context %}
+{% block title %}{{ it.name }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('explore_kind', kind_key=it.kind) }}">← {{ k.plural }}</a></p>
+<h1>{{ it.name }}</h1>
+<p class="muted" style="margin-top:0">{{ k.label }}{% if it.parent_name %} · {{ it.parent_name }}{% endif %}{% if it.detail %} · {{ k.detail_label }}: {{ it.detail }}{% endif %}</p>
+
+{% if it.kind == 'celebrity' %}
+  <div class="card">
+    <b>{{ encs|length }} encounter{{ 's' if encs|length != 1 }}</b>
+    <ul>{% for e in encs %}<li><a href="{{ url_for('encounter_detail', enc_id=e.id) }}">{{ e.how or 'Encounter' }}</a> {{ fmt_date(e.encounter_date) }}{% if e.place %}, {{ e.place }}{% endif %}{% if e.trip_title %} — {{ e.trip_title }}{% endif %}</li>{% endfor %}</ul>
+    <a class="btn secondary" href="{{ url_for('encounter_new', celebrity=it.name) }}">+ Another encounter</a>
+  </div>
+{% else %}
+  <div class="card">
+    {% if trips %}
+      <b style="font-size:1.2rem">{{ trips|length }} trip{{ 's' if trips|length != 1 }}</b>
+      {% set dated = trips|selectattr('start_date')|list %}
+      {% if dated %}<span class="muted"> · most recent {{ fmt_date(dated[0].start_date, dated[0].date_approx) }} · first {{ year_of(dated[-1].start_date) }}</span>{% endif %}
+    {% else %}<span class="muted">Not on any trips yet.</span>{% endif %}
+  </div>
+  {% if trips %}{{ trip_table(trips) }}{% endif %}
+{% endif %}
+
+{% if children %}
+<h2>Inside {{ it.name }}</h2>
+<div class="card itemlist">{% for c in children %}<div><a href="{{ url_for('item_detail', item_id=c.id) }}">{{ c.name }}</a> <span class="muted small">{{ kinds_by_key[c.kind].label }} · {{ c.n }} trip{{ 's' if c.n != 1 }}</span></div>{% endfor %}</div>
+{% endif %}
+
+{% if it.notes %}<h2>Notes</h2><div class="card" style="white-space:pre-wrap">{{ it.notes }}</div>{% endif %}
+
+<h2>Edit this entry</h2>
+<form class="card" method="post" action="{{ url_for('item_edit', item_id=it.id) }}">
+  <div class="row">
+    <div><label style="margin-top:0">Name</label><input type="text" name="name" value="{{ it.name }}"></div>
+    {% if k.parent_kind %}<div><label style="margin-top:0">{{ kinds_by_key[k.parent_kind].label }}</label>
+      <input type="text" name="parent" value="{{ it.parent_name or '' }}" list="parents"><datalist id="parents">{% for p in parents %}<option value="{{ p }}">{% endfor %}</datalist></div>{% endif %}
+    {% if k.detail_label %}<div><label style="margin-top:0">{{ k.detail_label }}</label><input type="text" name="detail" value="{{ it.detail }}"></div>{% endif %}
+  </div>
+  <label>Notes</label><textarea name="notes">{{ it.notes }}</textarea>
+  <div class="actions"><button>Save</button></div>
+</form>
+
+{% if same_kind %}
+<form class="card" method="post" action="{{ url_for('item_merge', item_id=it.id) }}" data-confirm="Merge “{{ it.name }}” into the selected entry? Every trip that has “{{ it.name }}” will use the other name instead.">
+  <b>Duplicate?</b> <span class="muted">If this is the same as another entry (e.g. “NYC” and “New York City”), merge it.</span>
+  <div class="actions"><select name="into" style="max-width:24rem"><option value="">Merge into…</option>{% for s in same_kind %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select><button class="secondary">Merge</button></div>
+</form>
+{% endif %}
+{% if not trips and not encs and not children %}
+<form method="post" action="{{ url_for('item_delete', item_id=it.id) }}" data-confirm="Delete this entry?"><button class="danger">Delete entry</button></form>
+{% endif %}
+{% endblock %}

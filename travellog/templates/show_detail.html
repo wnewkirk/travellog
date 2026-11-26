@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_macros.html" import gallery, upload_form with context %}
+{% block title %}{{ s.title }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('shows') }}">← Shows</a></p>
+<div class="actions"><h1 style="margin:0;flex:1">🎭 {{ s.title }}</h1><a class="btn" href="{{ url_for('show_edit', show_id=s.id) }}">Edit</a></div>
+<div class="card">
+  <dl class="facts">
+    {% if s.venue %}<dt>Venue</dt><dd>{{ s.venue }}</dd>{% endif %}
+    {% if s.city %}<dt>City</dt><dd>{{ s.city }}</dd>{% endif %}
+    {% if s.show_date %}<dt>Date</dt><dd>{{ fmt_date(s.show_date) }}</dd>{% endif %}
+    {% if s.trip_title %}<dt>Trip</dt><dd><a href="{{ url_for('trip_detail', trip_id=s.trip_id) }}">{{ s.trip_title }}</a></dd>{% endif %}
+  </dl>
+  {% if s.notes %}<p style="white-space:pre-wrap">{{ s.notes }}</p>{% endif %}
+  {% for e in encs %}<div>⭐ <a href="{{ url_for('encounter_detail', enc_id=e.id) }}">{{ e.celeb }}</a> <span class="muted">{{ e.how }}</span></div>{% endfor %}
+  <div class="actions"><a class="btn secondary" href="{{ url_for('encounter_new', show_id=s.id, trip_id=s.trip_id or '') }}">+ Celebrity at this show</a></div>
+</div>
+<h2>Program, tickets &amp; photos</h2>
+{{ gallery(atts) }}
+{{ upload_form('show', s.id) }}
+<form method="post" action="{{ url_for('show_delete', show_id=s.id) }}" data-confirm="Delete this show?"><button class="danger">Delete show</button></form>
+{% endblock %}

@@ -1,0 +1,27 @@
+#!/bin/bash
+# TravelLog.app launcher (copied into ~/Applications/TravelLog.app/Contents/MacOS/).
+# If TravelLog is already running, just open it in the browser.
+# Otherwise start the background supervisor, wait until it answers, then open it.
+TL_HOME="$HOME/TravelLog"
+PORT=8765
+URL="http://127.0.0.1:$PORT/"
+export PATH="$HOME/.local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+mkdir -p "$TL_HOME/logs"
+
+if curl -fs -o /dev/null --max-time 2 "${URL}health"; then
+  open "$URL"
+  exit 0
+fi
+
+nohup /bin/bash "$TL_HOME/app/launcher/supervisor.sh" >> "$TL_HOME/logs/supervisor.log" 2>&1 &
+
+# The very first start can take a minute while Python packages are prepared.
+for i in $(seq 1 360); do
+  sleep 0.5
+  if curl -fs -o /dev/null --max-time 2 "${URL}health"; then
+    open "$URL"
+    exit 0
+  fi
+done
+osascript -e 'display dialog "TravelLog did not start. Please call Bill.\n\nDetails are in the TravelLog/logs folder." buttons {"OK"} with icon caution' >/dev/null 2>&1
+exit 1

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Show{% endblock %}
+{% block body %}
+<h1>{{ 'Edit show' if s.id else 'Add a show' }}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form class="card" method="post" enctype="multipart/form-data">
+  <label style="margin-top:0">Show</label><input type="text" name="title" value="{{ s.title or '' }}" autofocus placeholder="e.g. The Phantom of the Opera">
+  <div class="row">
+    <div><label>Venue</label><input type="text" name="venue" value="{{ s.venue or '' }}"></div>
+    <div><label>City</label><input type="text" name="city" value="{{ s.city or '' }}"></div>
+    <div><label>Date</label><input type="date" name="show_date" value="{{ s.show_date or '' }}"></div>
+  </div>
+  <label>On which trip? <span class="hint">(optional — leave blank for shows seen at home)</span></label>
+  <select name="trip_id"><option value="">— not on a trip —</option>
+    {% for t in trips %}<option value="{{ t.id }}" {{ 'selected' if s.trip_id|string == t.id|string }}>{{ year_of(t.start_date) }} · {{ t.title }}</option>{% endfor %}</select>
+  <label>Notes <span class="hint">(cast, what we thought)</span></label><textarea name="notes">{{ s.notes or '' }}</textarea>
+  <label>Program, ticket stubs, photos <span class="hint">(optional)</span></label><input type="file" name="files" multiple>
+  <div class="actions"><button class="big">Save</button><a class="btn secondary" href="{{ url_for('shows') }}">Cancel</a></div>
+</form>
+{% endblock %}

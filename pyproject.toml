@@ -1,0 +1,22 @@
+[project]
+name = "travellog"
+version = "0.0.0"  # the real version is in the VERSION file
+description = "Dad's travel database"
+requires-python = ">=3.12"
+dependencies = [
+    "flask>=3.0",
+    "waitress>=3.0",
+    "pillow>=10.0",
+    "pillow-heif>=0.16",
+    "pypdfium2>=4.0",
+    "ocrmac>=1.0; sys_platform == 'darwin'",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

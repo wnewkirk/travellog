@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key><string>TravelLog</string>
+  <key>CFBundleDisplayName</key><string>TravelLog</string>
+  <key>CFBundleIdentifier</key><string>family.newkirk.travellog</string>
+  <key>CFBundleExecutable</key><string>TravelLog</string>
+  <key>CFBundleIconFile</key><string>TravelLog</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>LSUIElement</key><true/>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+</dict>
+</plist>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}TravelLog{% endblock %} · TravelLog</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+<script src="{{ url_for('static', filename='app.js') }}?v={{ version }}" defer></script>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="{{ url_for('home') }}">✈︎ TravelLog</a>
+  {% set ep = request.endpoint or '' %}
+  <nav>
+    <a href="{{ url_for('trips') }}" class="{{ 'on' if ep.startswith('trip') }}">Trips</a>
+    <a href="{{ url_for('scans') }}" class="{{ 'on' if ep in ('scans','attachment') }}">Scans</a>
+    <a href="{{ url_for('explore') }}" class="{{ 'on' if ep.startswith('explore') or ep.startswith('item') }}">Explore</a>
+    <a href="{{ url_for('people_met') }}" class="{{ 'on' if ep.startswith('encounter') or ep=='people_met' }}">People We've Met</a>
+    <a href="{{ url_for('shows') }}" class="{{ 'on' if ep.startswith('show') }}">Shows</a>
+    <a href="{{ url_for('settings') }}" class="{{ 'on' if ep.startswith('settings') }}">Settings</a>
+  </nav>
+  <form action="{{ url_for('search_page') }}"><input type="search" name="q" placeholder="Search everything…" value="{{ q or '' }}"></form>
+</div></header>
+<main class="wrap">
+  {% with msgs = get_flashed_messages() %}{% for m in msgs %}<div class="flash">{{ m }}</div>{% endfor %}{% endwith %}
+  {% block body %}{% endblock %}
+</main>
+<div class="footer">TravelLog {{ version }}</div>
+</body>
+</html>

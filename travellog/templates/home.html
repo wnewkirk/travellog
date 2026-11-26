@@ -1,0 +1,37 @@
+{% extends "base.html" %}{% from "_macros.html" import tripcards with context %}
+{% block title %}Home{% endblock %}
+{% block body %}
+{% if update.available %}
+<div class="warn">A new version of TravelLog ({{ update.latest }}) is ready.
+  <form method="post" action="{{ url_for('update_install') }}" style="display:inline"><button>Install update</button></form></div>
+{% endif %}
+{% if backup_problem and 'No shared backup folder' not in backup_problem %}<div class="warn">⚠︎ {{ backup_problem }} <a href="{{ url_for('settings') }}">Fix in Settings</a></div>{% endif %}
+
+<div class="actions">
+  <a class="btn big" href="{{ url_for('trip_new') }}">+ Add a trip</a>
+  <a class="btn big secondary" href="{{ url_for('scans') }}">Scan documents{% if stats.scans_waiting %} ({{ stats.scans_waiting }} waiting){% endif %}</a>
+  <a class="btn secondary" href="{{ url_for('encounter_new') }}">+ Celebrity encounter</a>
+  <a class="btn secondary" href="{{ url_for('show_new') }}">+ Show</a>
+</div>
+
+<div class="stats">
+  <a class="stat" href="{{ url_for('trips') }}"><b>{{ stats.trips }}</b>trips</a>
+  <a class="stat" href="{{ url_for('explore_kind', kind_key='country') }}"><b>{{ stats.countries }}</b>countries &amp; territories</a>
+  <a class="stat" href="{{ url_for('explore_kind', kind_key='cruise_line') }}"><b>{{ stats.cruises }}</b>cruises</a>
+  <a class="stat" href="{{ url_for('people_met') }}"><b>{{ stats.celebrities }}</b>celebrities</a>
+  <a class="stat" href="{{ url_for('shows') }}"><b>{{ stats.shows }}</b>shows</a>
+</div>
+
+{% if on_this_day %}
+<h2>On this day</h2>
+{% for t in on_this_day %}
+<div class="card"><b>{{ t.years_ago }} year{{ 's' if t.years_ago != 1 }} ago:</b>
+  <a href="{{ url_for('trip_detail', trip_id=t.id) }}">{{ t.title }}</a> <span class="muted">({{ fmt_date(t.start_date) }})</span></div>
+{% endfor %}
+{% endif %}
+
+<h2>Recent trips</h2>
+{% if recent %}{{ tripcards(recent) }}{% else %}
+<div class="card">No trips yet. Start with <a href="{{ url_for('trip_new') }}">Add a trip</a>, or scan an itinerary on the <a href="{{ url_for('scans') }}">Scans</a> page.</div>
+{% endif %}
+{% endblock %}

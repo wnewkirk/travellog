@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Shows{% endblock %}
+{% block body %}
+<div class="actions"><h1 style="margin:0;flex:1">Plays &amp; Shows</h1><a class="btn" href="{{ url_for('show_new') }}">+ Add a show</a></div>
+<p class="muted">{{ shows|length }} show{{ 's' if shows|length != 1 }}</p>
+{% if shows %}
+<table>
+  <tr><th>Show</th><th>Venue</th><th>City</th><th>Date</th><th>Trip</th></tr>
+  {% for s in shows %}
+  <tr><td><a href="{{ url_for('show_detail', show_id=s.id) }}">{{ s.title }}</a></td><td>{{ s.venue }}</td><td>{{ s.city }}</td>
+      <td>{{ fmt_date(s.show_date) }}</td><td>{% if s.trip_id %}<a href="{{ url_for('trip_detail', trip_id=s.trip_id) }}">{{ s.trip_title }}</a>{% endif %}</td></tr>
+  {% endfor %}
+</table>
+{% else %}<div class="card">No shows yet.</div>{% endif %}
+{% endblock %}

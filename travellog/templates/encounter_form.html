@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Celebrity encounter{% endblock %}
+{% block body %}
+<h1>{{ 'Edit encounter' if e.id else 'Add a celebrity encounter' }}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form class="card" method="post" enctype="multipart/form-data">
+  <label style="margin-top:0">Who</label>
+  <input type="text" name="celebrity" value="{{ e.celebrity or '' }}" list="celebs" autofocus placeholder="Name">
+  <datalist id="celebs">{% for c in celebs %}<option value="{{ c }}">{% endfor %}</datalist>
+  <div class="row">
+    <div><label>How</label><select name="how">
+      {% for h in hows %}<option {{ 'selected' if e.how == h }}>{{ h }}</option>{% endfor %}
+      {% if e.how and e.how not in hows %}<option selected>{{ e.how }}</option>{% endif %}</select>
+      <input type="text" name="how_other" placeholder="If Other: describe" style="margin-top:.3rem"></div>
+    <div><label>Date</label><input type="date" name="encounter_date" value="{{ e.encounter_date or '' }}"></div>
+    <div><label>Where</label><input type="text" name="place" value="{{ e.place or '' }}" placeholder="e.g. ship's lounge, airport, backstage"></div>
+  </div>
+  <div class="row">
+    <div><label>On which trip? <span class="hint">(optional)</span></label><select name="trip_id"><option value="">— not on a trip —</option>
+      {% for t in trips %}<option value="{{ t.id }}" {{ 'selected' if e.trip_id|string == t.id|string }}>{{ year_of(t.start_date) }} · {{ t.title }}</option>{% endfor %}</select></div>
+    <div><label>At which show? <span class="hint">(optional)</span></label><select name="show_id"><option value="">—</option>
+      {% for s in shows %}<option value="{{ s.id }}" {{ 'selected' if e.show_id|string == s.id|string }}>{{ year_of(s.show_date) }} · {{ s.title }}</option>{% endfor %}</select></div>
+  </div>
+  <label>The story</label><textarea name="notes">{{ e.notes or '' }}</textarea>
+  <label>Photos, autographs, programs <span class="hint">(optional)</span></label><input type="file" name="files" multiple>
+  <div class="actions"><button class="big">Save</button><a class="btn secondary" href="{{ url_for('people_met') }}">Cancel</a></div>
+</form>
+{% endblock %}

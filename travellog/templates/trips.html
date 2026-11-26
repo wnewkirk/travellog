@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "_macros.html" import trip_table with context %}
+{% block title %}Trips{% endblock %}
+{% block body %}
+<div class="actions"><h1 style="margin:0">Trips</h1><a class="btn" href="{{ url_for('trip_new') }}">+ Add a trip</a></div>
+<form class="card actions" method="get">
+  <div><label>Label</label><select name="label" onchange="this.form.submit()"><option value="">All</option>
+    {% for l in labels %}<option value="{{ l.id }}" {{ 'selected' if label == l.id }}>{{ l.name }}</option>{% endfor %}</select></div>
+  <div><label>Year</label><select name="year" onchange="this.form.submit()"><option value="">All</option>
+    {% for y in years %}<option {{ 'selected' if y == year }}>{{ y }}</option>{% endfor %}</select></div>
+  <div><label>Sort by</label><select name="sort" onchange="this.form.submit()">
+    {% for k, v in [('date_desc','Newest first'),('date_asc','Oldest first'),('title','Title'),('days','Longest'),('cost','Most expensive')] %}
+    <option value="{{ k }}" {{ 'selected' if sort == k }}>{{ v }}</option>{% endfor %}</select></div>
+</form>
+<p class="muted">{{ trips|length }} trip{{ 's' if trips|length != 1 }}</p>
+{% if trips %}{{ trip_table(trips) }}{% endif %}
+{% endblock %}

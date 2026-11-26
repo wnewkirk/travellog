@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ k.plural }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('explore') }}">← Explore</a></p>
+<h1>{{ k.plural }}</h1>
+{% if k.key in ('country','state') %}
+<p>{% if show_all %}<a href="?">Show only places we've been</a>{% else %}<a href="?all=1">Show the full list</a>{% endif %}</p>
+{% endif %}
+{% if rows %}
+<table>
+  <tr><th>{{ k.label }}</th>{% if k.parent_kind %}<th>{{ kinds_by_key[k.parent_kind].label }}</th>{% endif %}
+      <th class="num">Trips</th><th>First</th><th>Most recent</th></tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ url_for('item_detail', item_id=r.id) }}">{{ r.name }}</a></td>
+    {% if k.parent_kind %}<td>{{ r.parent_name or '' }}</td>{% endif %}
+    <td class="num">{{ r.n }}</td><td>{{ year_of(r.first) }}</td><td>{{ fmt_date(r.last) }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}<p class="muted">Nothing here yet. Entries are added as you fill in trips.</p>{% endif %}
+{% endblock %}

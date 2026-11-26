@@ -1,0 +1,21 @@
+{% extends "base.html" %}{% from "_macros.html" import trip_table with context %}
+{% block title %}Search{% endblock %}
+{% block body %}
+<h1>Search</h1>
+<form class="actions"><input type="search" name="q" value="{{ q }}" placeholder="Italy, Celebrity, Larry, Helmet Dive, Tokyo…" style="max-width:32rem" autofocus><button>Search</button></form>
+<p class="hint">Searches trips, places, people, hotels, activities, highlights, shows, celebrities — and the text inside scanned documents.</p>
+{% if res %}
+  {% if res['items'] %}<h2>Matching entries</h2>
+  <div class="card itemlist">{% for i in res['items'] %}
+    <div><a href="{{ url_for('item_detail', item_id=i.id) }}">{{ i.name }}</a> <span class="muted small">{{ i.kind_label }}{% if i.kind != 'celebrity' %} · {{ i.n }} trip{{ 's' if i.n != 1 }}{% endif %}</span></div>
+  {% endfor %}</div>{% endif %}
+  <h2>Trips ({{ res.trips|length }})</h2>
+  {% if res.trips %}{{ trip_table(res.trips) }}{% else %}<p class="muted">No trips match.</p>{% endif %}
+  {% if res.encounters %}<h2>Celebrity encounters</h2><div class="card">{% for e in res.encounters %}
+    <div>⭐ <a href="{{ url_for('encounter_detail', enc_id=e.id) }}">{{ e.celeb }}</a> <span class="muted">{{ e.how }} {{ fmt_date(e.encounter_date) }}</span></div>{% endfor %}</div>{% endif %}
+  {% if res.shows %}<h2>Shows</h2><div class="card">{% for s in res.shows %}
+    <div>🎭 <a href="{{ url_for('show_detail', show_id=s.id) }}">{{ s.title }}</a> <span class="muted">{{ s.venue }} {{ fmt_date(s.show_date) }}</span></div>{% endfor %}</div>{% endif %}
+  {% if res.scans %}<h2>Unfiled scans</h2><div class="card">{% for a in res.scans %}
+    <div>📄 <a href="{{ url_for('attachment', att_id=a.id) }}">{{ a.original_name }}</a></div>{% endfor %}</div>{% endif %}
+{% endif %}
+{% endblock %}

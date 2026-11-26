@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% from "_macros.html" import gallery, upload_form with context %}
+{% block title %}{{ e.celeb }}{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('people_met') }}">← People We've Met</a></p>
+<div class="actions"><h1 style="margin:0;flex:1">⭐ {{ e.celeb }}</h1><a class="btn" href="{{ url_for('encounter_edit', enc_id=e.id) }}">Edit</a></div>
+<div class="card">
+  <dl class="facts">
+    <dt>How</dt><dd>{{ e.how }}</dd>
+    {% if e.encounter_date %}<dt>When</dt><dd>{{ fmt_date(e.encounter_date) }}</dd>{% endif %}
+    {% if e.place %}<dt>Where</dt><dd>{{ e.place }}</dd>{% endif %}
+    {% if e.trip_title %}<dt>Trip</dt><dd><a href="{{ url_for('trip_detail', trip_id=e.trip_id) }}">{{ e.trip_title }}</a></dd>{% endif %}
+    {% if e.show_title %}<dt>Show</dt><dd><a href="{{ url_for('show_detail', show_id=e.show_id) }}">{{ e.show_title }}</a></dd>{% endif %}
+  </dl>
+  {% if e.notes %}<p style="white-space:pre-wrap">{{ e.notes }}</p>{% endif %}
+</div>
+<h2>Keepsakes</h2>
+{{ gallery(atts) }}
+{{ upload_form('encounter', e.id, 'Add photos, autographs or programs') }}
+<form method="post" action="{{ url_for('encounter_delete', enc_id=e.id) }}" data-confirm="Delete this encounter?"><button class="danger">Delete encounter</button></form>
+{% endblock %}

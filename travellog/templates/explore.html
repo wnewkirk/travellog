@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Explore{% endblock %}
+{% block body %}
+<h1>Explore</h1>
+<p class="muted">Everything across all your travel. Click a list to see counts, first and last visits.</p>
+<div class="stats" style="grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))">
+{% for s in summary %}
+  <a class="stat" href="{{ url_for('explore_kind', kind_key=s.kind.key) }}">
+    <b>{{ s.n }}</b>{{ s.kind.plural }}
+    {% if s.top %}<div class="small muted">Most: {% for t in s.top %}{{ t.name }} ({{ t.n }}){{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+  </a>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit trip' if trip.id else 'Add a trip' }}{% endblock %}
+{% macro chipbox(k) %}
+  {% set key = k.key %}
+  <label>{{ k.plural }}</label>
+  <div class="chips" data-name="items-{{ key }}">
+    {% for v in items.get(key, []) %}<span class="chip{{ ' suggested' if scan and not trip.id }}">{{ v }}<input type="hidden" name="items-{{ key }}" value="{{ v }}"><button type="button" title="Remove">×</button></span>{% endfor %}
+    <input class="entry" list="dl-{{ key }}" placeholder="Type and press Return…" autocomplete="off">
+  </div>
+  <datalist id="dl-{{ key }}">{% for n in lists[key] %}<option value="{{ n }}">{% endfor %}</datalist>
+{% endmacro %}
+{% block body %}
+<h1>{{ 'Edit: ' ~ trip.title if trip.id else 'Add a trip' }}</h1>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<div class="{{ 'split' if scan else '' }}">
+<form method="post" enctype="multipart/form-data" action="{{ url_for('trip_edit', trip_id=trip.id) if trip.id else url_for('trip_new') }}">
+  {% if scan %}<input type="hidden" name="from_scan" value="{{ scan.id }}">{% endif %}
+  <fieldset><legend>The trip</legend>
+    <label>Title</label><input type="text" name="title" value="{{ trip.title or '' }}" placeholder="e.g. Alaska Cruise with Larry and Marilyn" autofocus>
+    <div class="row">
+      <div><label>Start date</label><input type="date" id="start_date" name="start_date" value="{{ trip.start_date or '' }}">
+        <label class="inline"><input type="checkbox" name="date_approx" {{ 'checked' if trip.date_approx }}> Approximate (we only know the month/year)</label></div>
+      <div><label>Days</label><input type="number" id="days" name="days" min="1" value="{{ trip.days or '' }}"></div>
+      <div><label>Approximate cost</label><input type="text" id="cost" name="cost" value="{{ '%.2f'|format(trip.cost) if (trip.cost is defined and trip.cost is not none and trip.cost != '') else '' }}" placeholder="$"></div>
+    </div>
+    <label>Labels</label>
+    {% for l in labels %}<label class="inline"><input type="checkbox" name="labels" value="{{ l.id }}" {{ 'checked' if l.id|string in trip_labels }}> {{ l.name }}</label>{% endfor %}
+    <input type="text" name="new_label" placeholder="Add a new label (optional)" style="max-width:22rem;margin-top:.3rem">
+    <label>Description</label><textarea name="description" placeholder="What was this trip about?">{{ trip.description or '' }}</textarea>
+    <label>Mom's journal <span class="hint">(which journal / pages cover this trip)</span></label>
+    <input type="text" name="journal_ref" value="{{ trip.journal_ref or '' }}" placeholder="e.g. Journal 4, pages 12–20">
+  </fieldset>
+
+  {% set groups = [
+      ('Where we went', ['country','state','city']),
+      ('Who we traveled with', ['person']),
+      ('Getting there & around', ['airline','cruise_line','cruise_ship','tour_company']),
+      ('Where we stayed', ['hotel']),
+      ('What we did & saw', ['activity','sight','cemetery'])] %}
+  {% set shown = [] %}
+  {% for title, keys in groups %}
+  <fieldset><legend>{{ title }}</legend>
+    <div class="grid2">
+    {% for k in kinds if k.key in keys %}<div>{{ chipbox(k) }}{% if shown.append(k.key) %}{% endif %}</div>{% endfor %}
+    </div>
+    {% if title == 'Where we went' %}<p class="hint">Countries and states are filled in automatically from cities when we know them. For a new city you can type “Hamilton, Bermuda”.</p>{% endif %}
+    {% if title == 'What we did & saw' %}
+      <label>Highlights <span class="hint">(one per line — the stories and moments)</span></label>
+      <textarea name="highlights">{{ highlights }}</textarea>
+    {% endif %}
+  </fieldset>
+  {% endfor %}
+  {% set others = kinds|rejectattr('key', 'in', shown)|list %}
+  {% if others %}<fieldset><legend>More</legend><div class="grid2">{% for k in others %}<div>{{ chipbox(k) }}</div>{% endfor %}</div></fieldset>{% endif %}
+
+  <fieldset><legend>Photos &amp; scans</legend>
+    <input type="file" name="files" multiple>
+    <p class="hint">You can also add these later from the trip page.</p>
+  </fieldset>
+
+  <div class="actions">
+    <button class="big">Save trip</button>
+    <a class="btn secondary" href="{{ url_for('trip_detail', trip_id=trip.id) if trip.id else url_for('home') }}">Cancel</a>
+  </div>
+</form>
+
+{% if scan %}
+<aside class="side">
+  <div class="card">
+    <h3 style="margin-top:0">From this scan</h3>
+    <a href="{{ url_for('view_file', att_id=scan.id) }}" target="_blank"><img src="{{ url_for('thumb', att_id=scan.id) }}" style="width:100%;border-radius:8px;border:1px solid #ddd"></a>
+    <p class="hint">Yellow entries were found in the scan. Check them, remove any that are wrong.</p>
+    {% if sugg and sugg.dates %}<h3>Dates found</h3>
+      {% for d in sugg.dates %}<button type="button" class="secondary small" data-fill="#start_date" data-value="{{ d.isoformat() }}">{{ fmt_date(d.isoformat()) }}</button> {% endfor %}
+    {% endif %}
+    {% if sugg and sugg.amounts %}<h3>Amounts found</h3>
+      {% for a in sugg.amounts[:12] %}<button type="button" class="secondary small" data-fill="#cost" data-value="{{ '%.2f'|format(a) }}">{{ fmt_money(a) }}</button> {% endfor %}
+    {% endif %}
+    {% if scan.ocr_text %}<h3>Text in the scan</h3><pre class="ocr">{{ scan.ocr_text }}</pre>
+    {% elif scan.ocr_status == 'pending' %}<p class="muted" data-wait-ocr="{{ scan.id }}">Still reading the text… this page will refresh.</p>{% endif %}
+  </div>
+</aside>
+{% endif %}
+</div>
+{% endblock %}

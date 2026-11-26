@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ a.caption or a.original_name }}{% endblock %}
+{% block body %}
+<p><a href="{{ owner_link }}">← Back{% if owner %} to {{ owner.title }}{% elif a.owner_type == 'inbox' %} to Scans{% endif %}</a></p>
+<h1>{{ a.caption or a.original_name }}</h1>
+<div class="split">
+  <div>
+    {% if a.media_type == 'image' %}
+      <a href="{{ url_for('view_file', att_id=a.id) }}" target="_blank"><img src="{{ url_for('view_file', att_id=a.id) }}" style="max-width:100%;border-radius:8px;border:1px solid #ddd"></a>
+    {% elif a.media_type == 'pdf' %}
+      <iframe src="{{ url_for('view_file', att_id=a.id) }}" style="width:100%;height:75vh;border:1px solid #ddd;border-radius:8px;background:#fff"></iframe>
+    {% else %}
+      <p><a class="btn" href="{{ url_for('view_file', att_id=a.id) }}">Open file</a></p>
+    {% endif %}
+    {% if a.ocr_text %}<h2>Text found in this file</h2><pre class="ocr">{{ a.ocr_text }}</pre>{% endif %}
+  </div>
+  <aside class="side">
+    <form class="card" method="post" action="{{ url_for('attachment_edit', att_id=a.id) }}">
+      <label style="margin-top:0">Caption</label><input type="text" name="caption" value="{{ a.caption }}">
+      <label>{{ 'Attach to a trip' if a.owner_type == 'inbox' else 'Move to a different trip' }}</label>
+      <select name="move_to_trip"><option value="">—</option>
+        {% for t in trips %}<option value="{{ t.id }}">{{ year_of(t.start_date) }} · {{ t.title }}</option>{% endfor %}</select>
+      <div class="actions"><button>Save</button></div>
+    </form>
+    {% if a.owner_type == 'inbox' %}<a class="btn" style="width:100%;text-align:center" href="{{ url_for('trip_new', from_scan=a.id) }}">Start a new trip from this scan</a>{% endif %}
+    <div class="card" style="margin-top:1rem">
+      <b>Text recognition:</b>
+      {% if a.ocr_status == 'pending' %}<span data-wait-ocr="{{ a.id }}">reading… (refreshes automatically)</span>
+      {% elif a.ocr_status == 'done' %}done{% elif a.ocr_status == 'unavailable' %}not available on this computer
+      {% elif a.ocr_status == 'error' %}couldn't read this file{% else %}not applicable{% endif %}
+      {% if sugg %}
+        {% if sugg.dates %}<h3>Dates</h3><div class="small">{% for d in sugg.dates %}{{ fmt_date(d.isoformat()) }}{{ ', ' if not loop.last }}{% endfor %}</div>{% endif %}
+        {% for k, names in sugg['items'].items() %}<h3>{{ kinds_by_key[k].plural }}</h3><div class="small">{{ names|join(', ') }}</div>{% endfor %}
+      {% endif %}
+      <form method="post" action="{{ url_for('attachment_reocr', att_id=a.id) }}" style="margin-top:.6rem"><button class="secondary">Read text again</button></form>
+    </div>
+    <p class="small muted">Original file: {{ a.original_name }}<br>Stored as: TravelLog/media/{{ a.path }}</p>
+    <form method="post" action="{{ url_for('attachment_delete', att_id=a.id) }}" data-confirm="Remove this file?"><button class="danger">Remove</button></form>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Scans{% endblock %}
+{% block body %}
+<h1>Scans</h1>
+<div class="card">
+  <p style="margin-top:0">Add scanned itineraries, receipts, tickets or brochures here. TravelLog reads the text in each one
+  and suggests dates, places, hotels and other things it recognizes. Then start a new trip from the scan, or attach it to a trip you already have.</p>
+  <p class="hint">Scanning tip: in the iPhone Notes app, tap the camera button → Scan Documents. Save as PDF and AirDrop it to the Mac.
+  {% if not engine %}<br><b>Note:</b> text recognition isn't available on this computer, so scans will be stored but not read.{% endif %}</p>
+  <form method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data" class="actions">
+    <input type="hidden" name="owner_type" value="inbox"><input type="hidden" name="owner_id" value="0">
+    <input type="file" name="files" multiple><button>Add scans</button>
+  </form>
+</div>
+
+<h2>Waiting to be filed ({{ scans|length }})</h2>
+{% if not scans %}<p class="muted">Nothing waiting.</p>{% endif %}
+{% set ns = namespace(pending=false) %}
+{% for a in scans %}
+<div class="card row" style="align-items:center">
+  <a href="{{ url_for('attachment', att_id=a.id) }}" style="flex:0 0 9rem"><img src="{{ url_for('thumb', att_id=a.id) }}" style="width:9rem;height:7rem;object-fit:cover;border-radius:6px;border:1px solid #ddd"></a>
+  <div style="flex:1 1 20rem">
+    <b>{{ a.original_name }}</b>
+    <div class="small muted">
+      {% if a.ocr_status == 'pending' %}{% set ns.pending = true %}Reading text…{% elif a.ocr_status == 'done' %}{{ (a.ocr_text or '')[:180] }}{% if (a.ocr_text or '')|length > 180 %}…{% endif %}
+      {% elif a.ocr_status == 'unavailable' %}Text recognition not available{% elif a.ocr_status == 'error' %}Couldn't read this file{% endif %}
+    </div>
+  </div>
+  <div class="actions" style="flex:0 0 auto">
+    <a class="btn" href="{{ url_for('trip_new', from_scan=a.id) }}">Start a new trip from this</a>
+    <a class="btn secondary" href="{{ url_for('attachment', att_id=a.id) }}">Attach to a trip…</a>
+  </div>
+</div>
+{% endfor %}
+{% if ns.pending %}<span data-reload-while-pending></span>{% endif %}
+{% endblock %}

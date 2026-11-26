@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><title>TravelLog</title>
+<link rel="stylesheet" href="/static/style.css"></head><body><main class="wrap">
+{% if quitting %}
+<div class="card"><h1>TravelLog has been closed.</h1><p>You can close this window. Open TravelLog again from the Dock or Applications folder.</p></div>
+{% else %}
+<div class="card"><h1>Installing TravelLog {{ new_version }}…</h1><p id="msg">Restarting. This page will reload by itself in a moment.</p></div>
+<script>
+setTimeout(function tick(){ fetch('/health',{cache:'no-store'}).then(r=>{ if(r.ok) location.href='/'; else setTimeout(tick,1500); }).catch(()=>setTimeout(tick,1500)); }, 4000);
+setTimeout(()=>{document.getElementById('msg').textContent='This is taking longer than usual (the first start after an update can take a minute)…';}, 30000);
+</script>
+{% endif %}
+</main></body></html>

@@ -1,0 +1,55 @@
+{% macro tripcards(trips) %}
+<div class="tripcards">
+{% for t in trips %}
+  <a class="tripcard" href="{{ url_for('trip_detail', trip_id=t.id) }}">
+    {% if t.thumb_id %}<img src="{{ url_for('thumb', att_id=t.thumb_id) }}" alt="">{% else %}<div class="noimg">✈︎</div>{% endif %}
+    <div class="body">
+      <div class="t">{{ t.title }}</div>
+      <div class="muted small">{{ fmt_date(t.start_date, t.date_approx) }}{% if t.days %} · {{ t.days }} day{{ 's' if t.days != 1 }}{% endif %}</div>
+      {% if t.countries %}<div class="small">{{ t.countries|join(', ') }}</div>{% endif %}
+    </div>
+  </a>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro trip_table(trips) %}
+<table>
+  <tr><th>Trip</th><th>Started</th><th class="num">Days</th><th>Countries</th><th>Labels</th><th class="num">Cost</th></tr>
+  {% for t in trips %}
+  <tr>
+    <td><a href="{{ url_for('trip_detail', trip_id=t.id) }}">{{ t.title }}</a></td>
+    <td>{{ fmt_date(t.start_date, t.date_approx) }}</td>
+    <td class="num">{{ t.days or '' }}</td>
+    <td>{{ t.countries|join(', ') }}</td>
+    <td>{% for l in t.labels %}<span class="tag">{{ l }}</span>{% endfor %}</td>
+    <td class="num">{{ fmt_money(t.cost) }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endmacro %}
+
+{% macro gallery(atts) %}
+{% if atts %}
+<div class="gallery">
+  {% for a in atts %}
+  <a href="{{ url_for('attachment', att_id=a.id) }}">
+    <img src="{{ url_for('thumb', att_id=a.id) }}" alt="" loading="lazy">
+    <div class="cap">{{ a.caption or a.original_name }}</div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}<p class="muted">No photos or scans yet.</p>{% endif %}
+{% endmacro %}
+
+{% macro upload_form(owner_type, owner_id, label="Add photos or scans") %}
+<form class="card" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
+  <input type="hidden" name="owner_type" value="{{ owner_type }}"><input type="hidden" name="owner_id" value="{{ owner_id }}">
+  <div class="row">
+    <div><label>{{ label }} <span class="hint">(photos, PDFs, scans — you can pick several)</span></label>
+      <input type="file" name="files" multiple></div>
+    <div><label>Caption <span class="hint">(optional, applies to all)</span></label><input type="text" name="caption"></div>
+  </div>
+  <div class="actions"><button>Upload</button></div>
+</form>
+{% endmacro %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+
+<h2>Updates</h2>
+<div class="card">
+  This is TravelLog <b>{{ update.current }}</b>.
+  {% if update.available %}Version <b>{{ update.latest }}</b> is available.
+    <form method="post" action="{{ url_for('update_install') }}" style="display:inline"><button>Install update</button></form>
+  {% elif update.error %}<span class="muted">{{ update.error }}</span>
+  {% else %}<span class="muted">It's up to date.</span>{% endif %}
+</div>
+
+<h2>Backups</h2>
+{% if backup_problem %}<div class="warn">{{ backup_problem }}</div>{% endif %}
+<form class="card" method="post" action="{{ url_for('settings_backup') }}">
+  <p style="margin-top:0">A copy of the database is saved every day to <code>{{ home }}/backups</code> (the last 30 are kept).
+  It is also copied to the shared backup folder below, so Bill has a copy too. Time Machine backs up everything, including photos.</p>
+  <label>Shared backup folder</label>
+  <input type="text" name="backup_folder" value="{{ s.backup_folder }}" placeholder="e.g. /Users/you/Dropbox/TravelLog Backups">
+  <label class="inline"><input type="checkbox" name="copy_media_to_backup" {{ 'checked' if s.copy_media_to_backup }}> Also copy photos and scans there <span class="hint">(uses more Dropbox space)</span></label>
+  <p class="small muted">Last backup: {{ s.last_backup or 'never' }}</p>
+  <div class="actions"><button>Save</button><button name="now" value="1" class="secondary">Save and back up now</button></div>
+</form>
+{% if backups %}
+<details class="card"><summary>Restore from a backup…</summary>
+  <form method="post" action="{{ url_for('settings_restore') }}" data-confirm="Replace the current data with this backup? (Today's data is backed up first.)">
+    <input type="hidden" name="confirm" value="yes">
+    <select name="name" style="max-width:30rem">{% for b in backups %}<option>{{ b.name }}</option>{% endfor %}</select>
+    <div class="actions"><button class="danger">Restore</button></div>
+  </form>
+</details>
+{% endif %}
+
+<h2 id="labels">Labels</h2>
+<div class="card">
+  <table>{% for l in labels %}
+    <tr><td><form method="post" action="{{ url_for('settings_labels') }}" class="actions" style="margin:0">
+        <input type="hidden" name="action" value="rename"><input type="hidden" name="id" value="{{ l.id }}">
+        <input type="text" name="name" value="{{ l.name }}" style="max-width:18rem"><button class="secondary">Rename</button></form></td>
+      <td class="num">{{ l.n }} trip{{ 's' if l.n != 1 }}</td>
+      <td class="num"><form method="post" action="{{ url_for('settings_labels') }}" data-confirm="Delete the label “{{ l.name }}”? Trips keep everything else." style="margin:0">
+        <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ l.id }}"><button class="danger">Delete</button></form></td></tr>
+  {% endfor %}</table>
+  <form method="post" action="{{ url_for('settings_labels') }}" class="actions"><input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="New label" style="max-width:18rem"><button>Add label</button></form>
+</div>
+
+<h2>About</h2>
+<div class="card small">
+  Your data lives in <code>{{ home }}</code>. Text recognition: {{ 'Apple Vision (on this Mac)' if engine == 'apple' else (engine or 'not available') }}.
+  <form method="post" action="{{ url_for('quit_app') }}" style="margin-top:.6rem"><button class="secondary">Quit TravelLog</button></form>
+</div>
+{% endblock %}
