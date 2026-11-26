@@ -49,11 +49,52 @@ def check(force=False):
         try:
             latest = _get(f"https://raw.githubusercontent.com/{src}/main/VERSION?t={int(time.time())}").decode().strip()
             result["latest"] = latest
-            result["available"] = _vtuple(latest) > _vtuple(current)
+            skipped = config.load_settings().get("skipped_version", "")
+            result["skipped"] = bool(skipped) and latest == skipped
+            result["available"] = _vtuple(latest) > _vtuple(current) and not result["skipped"]
         except Exception as e:
             result["error"] = f"Couldn't check for updates ({e.__class__.__name__}). Is the internet connected?"
     _cache.update(t=time.time(), result=result)
     return result
+
+
+def previous_version():
+    """Version number of the copy kept in ~/TravelLog/app_prev, or None."""
+    p = config.HOME / "app_prev" / "VERSION"
+    try:
+        return p.read_text().strip()
+    except Exception:
+        return None
+
+
+def revert():
+    """Swap back to the previous version (app_prev). Clicking again swaps forward.
+    The version we leave is marked 'skipped' so the update banner doesn't offer
+    it again; a newer release clears that automatically."""
+    app = config.APP_DIR
+    home_app = config.HOME / "app"
+    prev = config.HOME / "app_prev"
+    if app.resolve() != home_app.resolve():
+        raise RuntimeError(f"Not an installed copy ({app}); refusing to change it")
+    if not (prev / "VERSION").exists() or not (prev / "travellog" / "__init__.py").exists():
+        raise RuntimeError("There is no previous version to go back to.")
+    leaving = config.version()
+    going_to = previous_version()
+    backup.backup_now("before-going-back")
+    tmp = config.HOME / "app_swap"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    home_app.rename(tmp)
+    prev.rename(home_app)
+    tmp.rename(prev)
+    for sh in (home_app / "launcher").glob("*"):
+        sh.chmod(0o755)
+    s = config.load_settings()
+    s["skipped_version"] = leaving if _vtuple(leaving) > _vtuple(going_to) else ""
+    config.save_settings(s)
+    config.UPDATE_MARKER.write_text(going_to)  # if the old one won't start, the supervisor swaps forward again
+    _cache["result"] = None
+    return going_to
 
 
 def install():
@@ -84,5 +125,8 @@ def install_from_zip_bytes(data):
     for sh in (app / "launcher").glob("*"):
         sh.chmod(0o755)
     config.UPDATE_MARKER.write_text((app / "VERSION").read_text())
+    s = config.load_settings()
+    s["skipped_version"] = ""
+    config.save_settings(s)
     _cache["result"] = None
     return (app / "VERSION").read_text().strip()

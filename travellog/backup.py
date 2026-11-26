@@ -7,7 +7,9 @@
 3. Optionally, photos/scans are mirrored to that folder (new files only).
 Time Machine covers the whole Mac on top of this.
 """
+import platform
 import shutil
+import socket
 import sqlite3
 from datetime import datetime
 from pathlib import Path
@@ -69,6 +71,7 @@ def backup_now(reason="daily"):
             (config.LOG_DIR / "backup_errors.log").open("a").write(f"{datetime.now()} {e}\n")
     s["last_backup"] = datetime.now().isoformat(timespec="seconds")
     config.save_settings(s)
+    write_status()
     return dest
 
 
@@ -105,3 +108,51 @@ def restore(name):
         s_conn.backup(d_conn)
     s_conn.close()
     d_conn.close()
+
+
+STATUS_NAME = "TravelLog status.txt"
+
+
+def write_status(note=""):
+    """Write a small, human-readable status file into the shared backup folder,
+    so Bill can see from afar which version is running and whether backups work.
+    Contains counts only - no trip details."""
+    ext = external_folder()
+    if not ext or not ext.exists():
+        return None
+    try:
+        from . import media, updater
+        s = config.load_settings()
+        conn = sqlite3.connect(str(config.DB_PATH))
+        q = lambda sql: conn.execute(sql).fetchone()[0]
+        counts = {
+            "Trips": q("SELECT COUNT(*) FROM trips"),
+            "Photos & scans": q("SELECT COUNT(*) FROM attachments WHERE owner_type!='inbox'"),
+            "Scans waiting to be filed": q("SELECT COUNT(*) FROM attachments WHERE owner_type='inbox'"),
+            "Celebrity encounters": q("SELECT COUNT(*) FROM encounters"),
+            "Shows": q("SELECT COUNT(*) FROM shows"),
+        }
+        conn.close()
+        upd = updater._cache.get("result") or {}
+        lines = [
+            "TravelLog status (written automatically - safe to read, no need to edit)",
+            "",
+            f"Updated:            {datetime.now().strftime('%Y-%m-%d %H:%M')}",
+            f"Computer:           {socket.gethostname()}  (macOS {platform.mac_ver()[0] or platform.release()})",
+            f"TravelLog version:  {config.version()}",
+            f"Previous version:   {updater.previous_version() or '-'}",
+            f"Newer on GitHub:    {upd.get('latest') if upd.get('available') else 'no' if upd.get('latest') else 'not checked'}",
+            f"Last backup:        {s.get('last_backup') or 'never'}",
+            f"Text recognition:   {media.ocr_engine() or 'not available'}",
+            "",
+        ] + [f"{k + ':':<20}{v}" for k, v in counts.items()]
+        if note:
+            lines += ["", note]
+        out = ext / STATUS_NAME
+        tmp = ext / (STATUS_NAME + ".tmp")
+        tmp.write_text("\n".join(lines) + "\n")
+        tmp.replace(out)
+        return out
+    except Exception as e:
+        (config.LOG_DIR / "backup_errors.log").open("a").write(f"{datetime.now()} status: {e}\n")
+        return None

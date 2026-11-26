@@ -762,7 +762,8 @@ def register_routes(app):
                               "ORDER BY name").fetchall()
         return render_template("settings.html", s=config.load_settings(), backups=backup.list_backups()[:30],
                                backup_problem=backup.external_problem(), update=updater.check(force=True),
-                               labels=labels, home=str(config.HOME), engine=media.ocr_engine())
+                               labels=labels, home=str(config.HOME), engine=media.ocr_engine(),
+                               previous=updater.previous_version())
 
     @app.post("/settings/backup")
     def settings_backup():
@@ -814,6 +815,18 @@ def register_routes(app):
             flash(f"The update couldn't be installed: {e}")
             return redirect(url_for("settings"))
         threading.Timer(1.5, lambda: os._exit(3)).start()  # launcher restarts us on exit code 3
+        return page
+
+    @app.post("/update/revert")
+    def update_revert():
+        prev = updater.previous_version()
+        page = render_template("restarting.html", new_version=prev, going_back=True)
+        try:
+            updater.revert()
+        except Exception as e:
+            flash(f"Couldn't go back: {e}")
+            return redirect(url_for("settings"))
+        threading.Timer(1.5, lambda: os._exit(3)).start()
         return page
 
     @app.post("/quit")

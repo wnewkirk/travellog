@@ -40,6 +40,16 @@ def main():
         backup.maybe_daily()
     except Exception as e:
         print("backup failed:", e)
+    backup.write_status("Started.")
+
+    def check_then_report():
+        try:
+            from . import updater
+            updater.check(force=True)
+            backup.write_status("Started.")
+        except Exception:
+            pass
+    threading.Thread(target=check_then_report, daemon=True).start()
     refresh_launcher()
     threading.Thread(target=hourly_backups, daemon=True).start()
     from waitress import serve

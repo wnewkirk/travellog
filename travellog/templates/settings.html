@@ -2,6 +2,7 @@
 {% block title %}Settings{% endblock %}
 {% block body %}
 <h1>Settings</h1>
+<div class="card"><b>Text recognition for scans:</b> {% if engine == "apple" %}✅ On — using Apple Vision on this Mac (no internet needed){% elif engine %}✅ On ({{ engine }}){% else %}⚠︎ Not available on this computer — scans are stored but not read{% endif %}</div>
 
 <h2>Updates</h2>
 <div class="card">
@@ -9,7 +10,14 @@
   {% if update.available %}Version <b>{{ update.latest }}</b> is available.
     <form method="post" action="{{ url_for('update_install') }}" style="display:inline"><button>Install update</button></form>
   {% elif update.error %}<span class="muted">{{ update.error }}</span>
+  {% elif update.skipped %}<span class="muted">Version {{ update.latest }} was undone, so it won't be offered again. A newer version will show here when it's ready.</span>
   {% else %}<span class="muted">It's up to date.</span>{% endif %}
+  {% if previous %}
+  <form method="post" action="{{ url_for('update_revert') }}" data-confirm="Go back to TravelLog {{ previous }}? Your trips and photos are not affected (a backup is made first)." style="margin-top:.7rem">
+    <span class="small muted">Something not working since the last update?</span>
+    <button class="secondary">Go back to version {{ previous }}</button>
+  </form>
+  {% endif %}
 </div>
 
 <h2>Backups</h2>
@@ -49,7 +57,7 @@
 
 <h2>About</h2>
 <div class="card small">
-  Your data lives in <code>{{ home }}</code>. Text recognition: {{ 'Apple Vision (on this Mac)' if engine == 'apple' else (engine or 'not available') }}.
+  Your data lives in <code>{{ home }}</code>.
   <form method="post" action="{{ url_for('quit_app') }}" style="margin-top:.6rem"><button class="secondary">Quit TravelLog</button></form>
 </div>
 {% endblock %}

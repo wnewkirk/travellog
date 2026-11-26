@@ -27,6 +27,13 @@ Never put `~/TravelLog/data` inside Dropbox/iCloud: sync can corrupt a live data
    It backs up the database, swaps the code, and restarts. If the new version fails
    to start, it rolls back to the previous one automatically (`~/TravelLog/app_prev`).
 
+**Undoing an update:** Settings → "Go back to version X" swaps back to the previous
+copy (click again to go forward). The undone version isn't offered again; the next
+higher VERSION is.
+
+**Checking on Dad's Mac from afar:** the shared backup folder contains
+`TravelLog status.txt` (version, last backup, counts), rewritten on every start and backup.
+
 Adding a Python package: add it to `pyproject.toml`, run `uv lock`, commit `uv.lock`.
 
 ## First install on a Mac

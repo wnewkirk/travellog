@@ -267,3 +267,56 @@ def test_supervisor_rolls_back_bad_update(tmp_path):
     assert (tl / "app_failed" / "VERSION").read_text() == "2.0.0"
     assert not (tl / "update_pending").exists()
     assert (home / "ran.txt").read_text().strip() == "ran-1.0.0"
+
+
+def _installed_home(tmp_path, monkeypatch, current="1.0.1", previous="1.0.0"):
+    home = tmp_path / "TravelLog"
+    for name, ver in (("app", current), ("app_prev", previous)):
+        shutil.copytree(ROOT, home / name, ignore=shutil.ignore_patterns(".venv", "__pycache__", ".git", ".pytest_cache"))
+        (home / name / "VERSION").write_text(ver + "\n")
+    (home / "data").mkdir(parents=True)
+    monkeypatch.setenv("TRAVELLOG_HOME", str(home))
+    import travellog.config as config
+    importlib.reload(config)
+    monkeypatch.setattr(config, "APP_DIR", home / "app")
+    from travellog import updater, backup, db
+    for m in (backup, updater, db):
+        importlib.reload(m)
+    monkeypatch.setattr(updater.config, "APP_DIR", home / "app")
+    db.init_db()
+    return home, config, updater
+
+
+def test_go_back_and_skip(tmp_path, monkeypatch):
+    home, config, updater = _installed_home(tmp_path, monkeypatch)
+    assert updater.previous_version() == "1.0.0"
+    assert updater.revert() == "1.0.0"
+    assert (home / "app" / "VERSION").read_text().strip() == "1.0.0"
+    assert (home / "app_prev" / "VERSION").read_text().strip() == "1.0.1"   # can go forward again
+    assert config.load_settings()["skipped_version"] == "1.0.1"
+    assert (home / "update_pending").exists()
+    assert any("before-going-back" in p.name for p in (home / "backups").iterdir())
+    # The undone version isn't offered again, but a newer one is.
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=8: b"1.0.1\n")
+    monkeypatch.setattr(updater.config, "version", lambda: "1.0.0")
+    r = updater.check(force=True)
+    assert r["skipped"] and not r["available"]
+    monkeypatch.setattr(updater, "_get", lambda url, timeout=8: b"1.0.2\n")
+    assert updater.check(force=True)["available"]
+
+
+def test_status_file(env, tmp_path):
+    app, c, config = env
+    add_trip(c, "Trip", "2000-01-01")
+    from travellog import backup
+    shared = tmp_path / "Dropbox" / "TravelLog Backups"
+    shared.mkdir(parents=True)
+    s = config.load_settings()
+    s["backup_folder"] = str(shared)
+    config.save_settings(s)
+    backup.backup_now("manual")
+    txt = (shared / "TravelLog status.txt").read_text()
+    assert "TravelLog version:" in txt and "Trips:" in txt and "Last backup:" in txt
+    assert "Trips:              1" in txt
+    page = c.get("/settings").data.decode()
+    assert "Text recognition for scans" in page
