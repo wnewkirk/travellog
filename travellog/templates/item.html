@@ -2,7 +2,7 @@
 {% block title %}{{ it.name }}{% endblock %}
 {% block body %}
 <p><a href="{{ url_for('explore_kind', kind_key=it.kind) }}">← {{ k.plural }}</a></p>
-<h1>{{ it.name }}</h1>
+<h1>{{ it.name }}{% if nicknames %} <span class="muted" style="font-size:1.1rem;font-weight:normal">(“{{ nicknames|join('”, “') }}”)</span>{% endif %}</h1>
 <p class="muted" style="margin-top:0">{{ k.label }}{% if it.parent_name %} · {{ it.parent_name }}{% endif %}{% if it.detail %} · {{ k.detail_label }}: {{ it.detail }}{% endif %}</p>
 
 {% if it.kind == 'celebrity' %}
@@ -26,6 +26,18 @@
 <h2>Inside {{ it.name }}</h2>
 <div class="card itemlist">{% for c in children %}<div><a href="{{ url_for('item_detail', item_id=c.id) }}">{{ c.name }}</a> <span class="muted small">{{ kinds_by_key[c.kind].label }} · {{ c.n }} trip{{ 's' if c.n != 1 }}</span></div>{% endfor %}</div>
 {% endif %}
+
+<h2 id="nicknames">Also known as</h2>
+<div class="card">
+  {% if nicknames %}{% for n in nicknames %}
+    <form method="post" action="{{ url_for('item_nickname', item_id=it.id) }}" style="display:inline">
+      <span class="chip">{{ n }}<input type="hidden" name="remove" value="{{ n }}"><button title="Remove nickname">×</button></span></form>
+  {% endfor %}{% else %}<span class="muted">No nicknames yet.</span>{% endif %}
+  <form method="post" action="{{ url_for('item_nickname', item_id=it.id) }}" class="actions">
+    <input type="text" name="alias" placeholder="Add a nickname or other spelling (e.g. Bob, NYC, RCL)" style="max-width:26rem"><button class="secondary">Add</button>
+  </form>
+  <p class="hint">Typing a nickname anywhere in TravelLog finds “{{ it.name }}”, and it's recognized in notes and scans.</p>
+</div>
 
 {% if it.notes %}<h2>Notes</h2><div class="card" style="white-space:pre-wrap">{{ it.notes }}</div>{% endif %}
 

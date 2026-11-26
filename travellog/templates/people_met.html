@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}People We've Met{% endblock %}
 {% block body %}
-<div class="actions"><h1 style="margin:0;flex:1">People We've Met</h1><a class="btn" href="{{ url_for('encounter_new') }}">+ Add an encounter</a></div>
+<div class="actions"><h1 style="margin:0;flex:1">People We've Met</h1><a class="btn secondary" href="{{ url_for('celeb_find') }}">Look for celebrities in trip notes</a><a class="btn" href="{{ url_for('encounter_new') }}">+ Add an encounter</a></div>
 <p class="muted">{{ people|length }} celebrit{{ 'ies' if people|length != 1 else 'y' }}</p>
 {% if not people %}<div class="card">No celebrity encounters yet.</div>{% endif %}
 <div class="people">

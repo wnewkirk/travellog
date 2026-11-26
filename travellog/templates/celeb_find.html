@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Look for celebrities{% endblock %}
+{% block body %}
+<p><a href="{{ url_for('people_met') }}">← People We've Met</a></p>
+<h1>Look for celebrities in trip notes</h1>
+<div class="card">
+  TravelLog read your trip notes, highlights and scans and found names that <i>might</i> be celebrities.
+  For each one: fix the spelling if needed, choose how you saw them, and click <b>Add</b> — or click <b>Not a celebrity</b>
+  and it won't be suggested for that trip again. Nothing is added unless you click Add.
+  <p class="hint">“Less likely” names came from lists of capitalized words — often places or friends. You can dismiss them all at once.</p>
+</div>
+{% if not groups %}<div class="card">No new suggestions right now. 🎉</div>{% endif %}
+{% for g in groups %}
+<div class="card" id="trip-{{ g.trip.id }}">
+  <h3 style="margin-top:0"><a href="{{ url_for('trip_detail', trip_id=g.trip.id) }}">{{ g.trip.title }}</a>
+    <span class="muted small">{{ fmt_date(g.trip.start_date) }}</span></h3>
+  {% set strong = g['items']|selectattr('strong')|list %}
+  {% set weak = g['items']|rejectattr('strong')|list %}
+  {% macro row(c) %}
+    <div class="row" style="align-items:flex-end;border-top:1px solid #eee;padding-top:.5rem;margin-top:.5rem">
+      <form method="post" class="actions" style="flex:3 1 30rem;margin:0">
+        <input type="hidden" name="trip_id" value="{{ g.trip.id }}"><input type="hidden" name="raw" value="{{ c.raw }}"><input type="hidden" name="action" value="add">
+        <div style="flex:2 1 14rem"><input type="text" name="name" value="{{ c.name }}">
+          <div class="hint">{% if c.known %}Already in your celebrity list · {% endif %}“{{ c.context }}”</div></div>
+        <div style="flex:1 1 10rem"><select name="how">{% for h in hows %}<option {{ 'selected' if h == c.how }}>{{ h }}</option>{% endfor %}</select><div class="hint">&nbsp;</div></div>
+        <div><button>Add</button><div class="hint">&nbsp;</div></div>
+      </form>
+      <form method="post" style="flex:0 0 auto;margin:0">
+        <input type="hidden" name="trip_id" value="{{ g.trip.id }}"><input type="hidden" name="raw" value="{{ c.raw }}"><input type="hidden" name="action" value="dismiss">
+        <button class="secondary">Not a celebrity</button><div class="hint">&nbsp;</div>
+      </form>
+    </div>
+  {% endmacro %}
+  {% for c in strong %}{{ row(c) }}{% endfor %}
+  {% if weak %}
+  <details style="margin-top:.8rem">
+    <summary class="muted">Less likely ({{ weak|length }}): {{ weak|map(attribute='name')|join(', ') }}</summary>
+    <form method="post" style="margin:.6rem 0"><input type="hidden" name="trip_id" value="{{ g.trip.id }}"><input type="hidden" name="action" value="dismiss_many">
+      {% for w in weak %}<input type="hidden" name="raws" value="{{ w.raw }}">{% endfor %}
+      <button class="secondary">None of these are celebrities</button></form>
+    {% for c in weak %}{{ row(c) }}{% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% endfor %}
+{% endblock %}

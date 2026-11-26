@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Import finished{% endblock %}
+{% block body %}
+<h1>Import finished</h1>
+<div class="card">
+  <ul style="margin-top:0">
+    <li><b>{{ r.new }}</b> new trip{{ 's' if r.new != 1 }} added</li>
+    {% if r.updated %}<li><b>{{ r.updated }}</b> existing trip{{ 's' if r.updated != 1 }} filled in where details were missing</li>{% endif %}
+    {% if r.highlights %}<li><b>{{ r.highlights }}</b> highlight{{ 's' if r.highlights != 1 }}</li>{% endif %}
+    {% if r.celebs %}<li><b>{{ r.celebs }}</b> celebrity encounter{{ 's' if r.celebs != 1 }}</li>{% endif %}
+    {% if r.nicknames %}<li><b>{{ r.nicknames }}</b> nickname{{ 's' if r.nicknames != 1 }}</li>{% endif %}
+  </ul>
+  <p class="small muted">A backup was made just before importing, in case you want to undo it (Settings → Restore).</p>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('trips') }}">See all trips</a>
+    <a class="btn secondary" href="{{ url_for('explore') }}">Explore</a>
+    <a class="btn secondary" href="{{ url_for('celeb_find') }}">Look for more celebrities in the notes</a>
+  </div>
+</div>
+{% endblock %}

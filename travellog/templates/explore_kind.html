@@ -12,7 +12,7 @@
       <th class="num">Trips</th><th>First</th><th>Most recent</th></tr>
   {% for r in rows %}
   <tr>
-    <td><a href="{{ url_for('item_detail', item_id=r.id) }}">{{ r.name }}</a></td>
+    <td><a href="{{ url_for('item_detail', item_id=r.id) }}">{{ r.name }}</a>{% if nick.get(r.id) %} <span class="muted small">(“{{ nick[r.id]|join('”, “') }}”)</span>{% endif %}</td>
     {% if k.parent_kind %}<td>{{ r.parent_name or '' }}</td>{% endif %}
     <td class="num">{{ r.n }}</td><td>{{ year_of(r.first) }}</td><td>{{ fmt_date(r.last) }}</td>
   </tr>

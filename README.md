@@ -66,7 +66,23 @@ uv run pytest -q
 - `travellog/updater.py` + `launcher/supervisor.sh` — update + rollback.
 - `travellog/backup.py` — daily SQLite backups via the online backup API.
 
+## Importing a spreadsheet (1.0.2)
+
+Settings or Trips → "Import from a spreadsheet". See `travellog/importer.py` for the
+expected sheets. Family-specific details (people codes, celebrity suggestions, nicknames,
+relationship notes) live in extra "TL …" sheets of a PRIVATE workbook kept outside this
+repo — never commit personal data here; this repo is public. Trips match on start date;
+existing trips are only filled in, never overwritten, so re-importing is safe.
+
+## Nicknames & celebrity finder (1.0.2)
+
+- Any list entry can have nicknames ("Bob" → Robert Smith). Typing a nickname resolves to
+  the entry; merged duplicates keep the old name as a nickname.
+- People We've Met → "Look for celebrities in trip notes": rule-based suggestions (known names,
+  cue words, run-together names, comma lists). Never adds anything without a click; dismissals
+  are remembered per trip; spelling fixes are saved as nicknames.
+
 ## Ideas / not yet built
 
-Spreadsheet import of Dad's existing trips · slideshow · map · timeline · custom fields ·
+Slideshow · map · timeline · custom fields ·
 "Ideas" page · printable trip book · plain-English questions (optional, outside core).

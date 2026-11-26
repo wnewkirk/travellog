@@ -11,6 +11,8 @@
     {% for k, v in [('date_desc','Newest first'),('date_asc','Oldest first'),('title','Title'),('days','Longest'),('cost','Most expensive')] %}
     <option value="{{ k }}" {{ 'selected' if sort == k }}>{{ v }}</option>{% endfor %}</select></div>
 </form>
-<p class="muted">{{ trips|length }} trip{{ 's' if trips|length != 1 }}</p>
+<p class="muted">{{ trips|length }} trip{{ 's' if trips|length != 1 }}{% if to_scan %} with paper documents not scanned yet{% endif %}
+  · {% if to_scan %}<a href="{{ url_for('trips') }}">Show all trips</a>{% else %}<a href="{{ url_for('trips', scan='todo') }}">Still to scan</a>{% endif %}
+  · <a href="{{ url_for('import_start') }}">Import from a spreadsheet</a></p>
 {% if trips %}{{ trip_table(trips) }}{% endif %}
 {% endblock %}

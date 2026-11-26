@@ -48,17 +48,17 @@ def count_for(config, kind, name):
 
 def test_dads_questions(env):
     app, c, config = env
-    add_trip(c, "Italy 1998", "1998-05-01", city=["Rome, Italy"], person=["Larry", "Marilyn"], activity=["Helmet Dive"])
+    add_trip(c, "Italy 1998", "1998-05-01", city=["Rome, Italy"], person=["Pat", "Sam"], activity=["Helmet Dive"])
     add_trip(c, "Italy again", "2015-09-10", country=["Italy"], sight=["Colosseum"])
     add_trip(c, "Japan", "2010-03-03", city=["Tokyo, Japan"], cruise_line=["Celebrity Cruises"], cruise_ship=["Celebrity Millennium"])
     add_trip(c, "Bermuda cruise", "2012-06-01", country=["Bermuda"], cruise_line=["Celebrity Cruises"],
-             activity=["helmet dive"], person=["Larry", "Marilyn"])
+             activity=["helmet dive"], person=["Pat", "Sam"])
     add_trip(c, "Asia", "2018-10-01", city=["Tokyo"], sight=["Great Wall of China"], country=["China", "Japan"])
 
     assert count_for(config, "country", "Italy") == 2            # Rome -> Italy automatically
     assert count_for(config, "country", "Japan") == 2
     assert count_for(config, "city", "Tokyo") == 2               # case/duplicate safe, parent remembered
-    assert count_for(config, "person", "Larry") == 2
+    assert count_for(config, "person", "Pat") == 2
     assert count_for(config, "activity", "Helmet Dive") == 2      # "helmet dive" matched existing entry
     assert count_for(config, "country", "Bermuda") == 1           # territory exists in the list
     assert count_for(config, "cruise_line", "Celebrity Cruises") == 2
@@ -320,3 +320,159 @@ def test_status_file(env, tmp_path):
     assert "Trips:              1" in txt
     page = c.get("/settings").data.decode()
     assert "Text recognition for scans" in page
+
+
+# ---------- 1.0.2: import, nicknames, celebrity finder (made-up data only; this repo is public) ----------
+
+def make_workbook(path):
+    from datetime import datetime as D
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Master"
+    ws.append([None, "Title", "Sdate", "Days", "Doc", "Jr", "People", "Cost", "Photo", "Notes"])
+    ws.append([1, "Lisbon Trip ", D(1999, 5, 1), 9, "X", 2, "TLAB", 4100, None, "Met Elvis Presley at the airport"])
+    ws.append([2, "Rock Cruise", D(2005, 3, 3), 7, "XX", None, "TL", None, None, "Saw the MonkeesBand, Cher,Sting,Prince"])
+    ws.append([3, "Weekend", D(2010, 1, 1), 2, None, None, "ZZZ", None, None, None])
+    ws.append([None, None, None, None, None, None, None, 9999, None, None])  # totals row
+    n = wb.create_sheet("Master-N")
+    n.append([None, "Title", "Sdate", "Days", "Doc", "Jr", "People", "Cost", "Photo", "Description"])
+    n.append([1, "Beach Club", D(2001, 7, 7), 5, None, None, None, None, "N", "Relaxing"])
+    c = wb.create_sheet("Cities")
+    c.append(["Date", "City"])
+    c.append([D(1999, 5, 1), "Lisbon, Portgal"])
+    c.append([D(1999, 5, 1), "Porto, Portugal"])
+    c.append([D(2020, 1, 1), "Nowhere, Portugal"])
+    s = wb.create_sheet("Cruise Ship")
+    s.append(["Date", "Cruise Ship", "Cruise Line"])
+    s.append([D(2005, 3, 3), "Sea Star", "Example Line"])
+    h = wb.create_sheet("Highlights")
+    h.append(["Date", "Highlight"])
+    h.append([D(1999, 5, 1), "Tram 28"])
+    p = wb.create_sheet("People")
+    p.append(["Date", "People"])
+    p.append([D(1999, 5, 1), "Me & Spouse"])
+    p.append([D(1999, 5, 1), "Bob & Ann Smith"])
+    codes = wb.create_sheet("TL People Codes")
+    codes.append(["Code", "Names"])
+    codes.append(["TLAB", "Al Jones; Bea Jones"])
+    codes.append(["TL", ""])
+    codes.append(["_exclude", "Me & Spouse"])
+    ce = wb.create_sheet("TL Celebrities")
+    ce.append(["Date", "Celebrity", "How", "Include"])
+    ce.append([D(1999, 5, 1), "Elvis Presley", "Met in person", "yes"])
+    ce.append([D(2005, 3, 3), "Cher", "Saw perform", "no"])
+    nk = wb.create_sheet("TL Nicknames")
+    nk.append(["List", "Entry", "Nickname"])
+    nk.append(["person", "Al Jones", "Big Al"])
+    no = wb.create_sheet("TL Notes")
+    no.append(["List", "Entry", "Note"])
+    no.append(["person", "Bea Jones", "Cousin"])
+    wb.save(path)
+
+
+def test_import_preview_and_apply(env, tmp_path):
+    app, c, config = env
+    wbp = tmp_path / "trips.xlsx"
+    make_workbook(wbp)
+    # Dad already typed one of these trips by hand: it must not be duplicated or overwritten
+    tid = add_trip(c, "My Lisbon", "1999-05-01")
+    with open(wbp, "rb") as fh:
+        r = c.post("/import", data={"workbook": (fh, "trips.xlsx")}, content_type="multipart/form-data")
+    assert r.status_code == 302 and "/import/" in r.headers["Location"]
+    page = c.get(r.headers["Location"]).data.decode()
+    assert "3 new trips" in page and "1 already in TravelLog" in page
+    assert "Portgal" in page and "Portugal" in page          # spelling correction shown
+    assert "ZZZ" in page                                      # unknown people code warned
+    assert "no trip starts that day" in page                  # orphan link row warned
+    token = r.headers["Location"].rsplit("/", 1)[1]
+    # Dad checks Elvis, also checks Cher and fixes how
+    r = c.post(f"/import/{token}", data={"celeb_0": "1", "celeb_name_0": "Elvis Presley", "celeb_how_0": "Met in person",
+                                          "celeb_1": "1", "celeb_name_1": "Cher", "celeb_how_1": "Saw perform"})
+    assert r.status_code == 200 and "Import finished" in r.data.decode()
+    from travellog import db
+    conn = db.connect()
+    q = lambda sql, *a: conn.execute(sql, a).fetchall()
+    assert q("SELECT COUNT(*) FROM trips")[0][0] == 4
+    lis = q("SELECT * FROM trips WHERE start_date='1999-05-01'")[0]
+    assert lis["title"] == "My Lisbon"                        # not overwritten
+    assert lis["journal_ref"] == "Journal 2" and lis["days"] == 7 or lis["days"] == 9  # days kept from manual entry
+    names = {r[0] for r in q("SELECT i.name FROM trip_items ti JOIN items i ON i.id=ti.item_id WHERE ti.trip_id=?", lis["id"])}
+    assert {"Al Jones", "Bea Jones", "Bob & Ann Smith", "Lisbon", "Porto", "Portugal"} <= names
+    assert "Me & Spouse" not in names
+    labels = lambda d: {r[0] for r in q("SELECT l.name FROM trips t JOIN trip_labels tl ON tl.trip_id=t.id JOIN labels l ON l.id=tl.label_id WHERE t.start_date=?", d)}
+    assert labels("2005-03-03") == {"Travel", "Paper documents"}      # XX treated as X
+    assert labels("2001-07-07") == {"Clothing Optional"}
+    assert labels("2010-01-01") == {"Travel"}
+    ship = q("SELECT p.name FROM items i JOIN items p ON p.id=i.parent_id WHERE i.name='Sea Star'")[0][0]
+    assert ship == "Example Line"
+    assert {r[0] for r in q("SELECT i.name FROM encounters e JOIN items i ON i.id=e.celebrity_id")} == {"Elvis Presley", "Cher"}
+    assert q("SELECT notes FROM items WHERE name='Bea Jones'")[0][0] == "Cousin"
+    assert q("SELECT COUNT(*) FROM highlights")[0][0] == 3     # 2 from add_trip + Tram 28
+    conn.close()
+    # Importing again changes nothing
+    with open(wbp, "rb") as fh:
+        r = c.post("/import", data={"workbook": (fh, "trips.xlsx")}, content_type="multipart/form-data")
+    token = r.headers["Location"].rsplit("/", 1)[1]
+    c.post(f"/import/{token}", data={"celeb_0": "1", "celeb_name_0": "Elvis Presley"})
+    conn = db.connect()
+    assert conn.execute("SELECT COUNT(*) FROM trips").fetchone()[0] == 4
+    assert conn.execute("SELECT COUNT(*) FROM encounters").fetchone()[0] == 2
+    assert conn.execute("SELECT COUNT(*) FROM highlights").fetchone()[0] == 3
+    conn.close()
+    assert "Paper documents" in c.get("/trips?scan=todo").data.decode() or "Rock Cruise" in c.get("/trips?scan=todo").data.decode()
+
+
+def test_nicknames(env):
+    app, c, config = env
+    from travellog import db
+    tid = add_trip(c, "Kids at the zoo", "2018-08-20", person=["Robert Smith"])
+    conn = db.connect()
+    fid = conn.execute("SELECT id FROM items WHERE name='Robert Smith'").fetchone()["id"]
+    conn.close()
+    c.post(f"/items/{fid}/nickname", data={"alias": "Bob"})
+    add_trip(c, "Beach", "2019-06-01", person=["Bob"])            # typing the nickname uses the same person
+    assert count_for(config, "person", "Robert Smith") == 2
+    conn = db.connect()
+    assert conn.execute("SELECT COUNT(*) FROM items WHERE kind='person' AND name='Bob'").fetchone()[0] == 0
+    conn.close()
+    assert "Robert Smith" in c.get("/search?q=Bob").data.decode()
+    assert "Bob" in c.get(f"/items/{fid}").data.decode()
+    # A nickname can't belong to two people
+    add_trip(c, "Other", "2019-07-01", person=["Bobby Jones"])
+    conn = db.connect()
+    other = conn.execute("SELECT id FROM items WHERE name='Bobby Jones'").fetchone()["id"]
+    assert db.add_alias(conn, other, "Bob") is not None
+    # Merging turns the old name into a nickname
+    add_trip(c, "NY", "2001-04-01", city=["NYC"])
+    add_trip(c, "NY2", "2002-04-01", city=["New York City"])
+    nyc = conn.execute("SELECT id FROM items WHERE name='NYC'").fetchone()["id"]
+    full = conn.execute("SELECT id FROM items WHERE name='New York City'").fetchone()["id"]
+    conn.close()
+    c.post(f"/items/{nyc}/merge", data={"into": str(full)})
+    conn = db.connect()
+    assert db.find_item(conn, "city", "NYC")["id"] == full
+    conn.close()
+
+
+def test_celebrity_finder(env):
+    app, c, config = env
+    from werkzeug.datastructures import MultiDict
+    tid = add_trip(c, "Music Cruise", "2017-11-05", person=["Pat & Sam"])
+    c.post(f"/trips/{tid}/edit", data=MultiDict([("title", "Music Cruise"), ("start_date", "2017-11-05"), ("items-person", "Pat & Sam"),
+        ("description", "Met Dolly Parton on deck - Elton John,Cher,RollinStones,BeachBoys - dinner with Pat and Sam - Jhon Denver of the Band entertained")]))
+    page = c.get("/people-met/find").data.decode()
+    for name in ("Dolly Parton", "Elton John", "Cher", "Rollin Stones", "Beach Boys", "Jhon Denver"):
+        assert name in page, name
+    assert 'name="raw" value="Pat' not in page                      # friends already in his lists aren't suggested
+    # Dad corrects a spelling and adds; the original spelling becomes a nickname
+    c.post("/people-met/find", data={"trip_id": str(tid), "raw": "Jhon Denver", "name": "John Denver", "how": "Saw perform", "action": "add"})
+    c.post("/people-met/find", data={"trip_id": str(tid), "raw": "Cher", "action": "dismiss"})
+    page = c.get("/people-met/find").data.decode()
+    assert 'name="raw" value="Jhon Denver"' not in page and 'name="raw" value="Cher"' not in page
+    assert 'name="raw" value="Dolly Parton"' in page
+    assert "John Denver" in c.get("/people-met").data.decode()
+    from travellog import db
+    conn = db.connect()
+    assert db.find_item(conn, "celebrity", "Jhon Denver")["name"] == "John Denver"
+    conn.close()

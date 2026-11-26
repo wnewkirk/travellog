@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Import from a spreadsheet{% endblock %}
+{% block body %}
+<h1>Import trips from a spreadsheet</h1>
+<div class="card">
+  <p style="margin-top:0">Choose the Excel workbook with your trips. TravelLog will show you a <b>preview</b> of everything it found —
+  nothing is saved until you click <b>Import</b> on the next page.</p>
+  <ul>
+    <li>Trips are matched by their start date. A trip that's already in TravelLog is <b>never overwritten</b> —
+      only empty fields are filled in and missing details are added. Importing the same workbook twice is safe.</li>
+    <li>A backup is made automatically before anything is imported.</li>
+  </ul>
+  <form method="post" enctype="multipart/form-data" class="actions">
+    <input type="file" name="workbook" accept=".xlsx,.xlsm"><button class="big">Show me the preview</button>
+  </form>
+</div>
+{% endblock %}

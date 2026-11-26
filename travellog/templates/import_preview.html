@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Import preview{% endblock %}
+{% block body %}
+<h1>Import preview</h1>
+<form method="post">
+<div class="card">
+  <b style="font-size:1.2rem">{{ new }} new trip{{ 's' if new != 1 }}</b>
+  {% if existing %} · {{ existing }} already in TravelLog (missing details will be filled in, nothing overwritten){% endif %}
+  {% if plan.celebs %} · {{ plan.celebs|length }} possible celebrit{{ 'ies' if plan.celebs|length != 1 else 'y' }}{% endif %}
+  {% if plan.nicknames %} · {{ plan.nicknames|length }} nickname{{ 's' if plan.nicknames|length != 1 }}{% endif %}
+  <div class="actions"><button class="big">Import</button><a class="btn secondary" href="{{ url_for('import_start') }}">Cancel</a></div>
+</div>
+
+{% if plan.corrections %}<div class="card"><b>Spelling fixed automatically</b>
+  <ul class="small">{% for c in plan.corrections %}<li>{{ c }}</li>{% endfor %}</ul></div>{% endif %}
+{% if plan.warnings %}<div class="warn"><b>Please look at these ({{ plan.warnings|length }})</b>
+  <ul class="small" style="margin-bottom:0">{% for w in plan.warnings %}<li>{{ w }}</li>{% endfor %}</ul></div>{% endif %}
+
+{% if plan.celebs %}
+<h2>Celebrities</h2>
+<div class="card">
+  <p class="hint" style="margin-top:0">Checked ones will be added to People We've Met, linked to the trip. Fix spelling if needed.</p>
+  <table>
+    <tr><th></th><th>Celebrity</th><th>How</th><th>Trip</th></tr>
+    {% for c in plan.celebs %}{% set i = loop.index0 %}
+    <tr>
+      <td><input type="checkbox" name="celeb_{{ i }}" value="1" {{ 'checked' if c.include }}></td>
+      <td><input type="text" name="celeb_name_{{ i }}" value="{{ c.name }}"></td>
+      <td><select name="celeb_how_{{ i }}">{% for h in hows %}<option {{ 'selected' if h == c.how }}>{{ h }}</option>{% endfor %}
+          {% if c.how not in hows %}<option selected>{{ c.how }}</option>{% endif %}</select></td>
+      <td>{{ c.trip_title }} <span class="muted small">{{ c.date[:4] }}</span></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if plan.nicknames %}
+<h2>Nicknames</h2>
+<div class="card small">{% for n in plan.nicknames %}<div>{{ n.entry }} — also known as “{{ n.alias }}”</div>{% endfor %}</div>
+{% endif %}
+
+<h2>Trips</h2>
+<table>
+  <tr><th></th><th>Trip</th><th>Started</th><th class="num">Days</th><th>Labels</th><th>Details</th></tr>
+  {% for t in plan.trips %}
+  <tr>
+    <td>{% if t.existing_id %}<span class="tag" title="Already in TravelLog as “{{ t.existing_title }}”">already here</span>{% else %}<span class="tag" style="background:#e8f4ea;color:#2d6a3a">new</span>{% endif %}</td>
+    <td>{{ t.title }}{% if t.description %}<div class="small muted">{{ t.description[:110] }}{% if t.description|length > 110 %}…{% endif %}</div>{% endif %}</td>
+    <td>{{ fmt_date(t.date) }}</td>
+    <td class="num">{{ t.days or '' }}</td>
+    <td>{% for l in t.labels %}<span class="tag">{{ l }}</span>{% endfor %}</td>
+    <td class="small">
+      {% for k, vals in t['items'].items() %}<div><span class="muted">{{ kinds_by_key[k].plural }}:</span> {{ vals|join(', ') }}</div>{% endfor %}
+      {% if t.highlights %}<div><span class="muted">Highlights:</span> {{ t.highlights|length }}</div>{% endif %}
+      {% if t.journal_ref %}<div><span class="muted">Journal:</span> {{ t.journal_ref }}</div>{% endif %}
+      {% if t.cost %}<div><span class="muted">Cost:</span> {{ fmt_money(t.cost) }}</div>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+<div class="actions" style="margin-top:1rem"><button class="big">Import</button><a class="btn secondary" href="{{ url_for('import_start') }}">Cancel</a></div>
+</form>
+{% endblock %}

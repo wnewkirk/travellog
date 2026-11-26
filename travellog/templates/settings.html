@@ -20,6 +20,10 @@
   {% endif %}
 </div>
 
+<h2>Import</h2>
+<div class="card">Bring in trips from an Excel spreadsheet (you'll see a preview first, and trips already here are never overwritten).
+  <a class="btn secondary" href="{{ url_for('import_start') }}">Import from a spreadsheet…</a></div>
+
 <h2>Backups</h2>
 {% if backup_problem %}<div class="warn">{{ backup_problem }}</div>{% endif %}
 <form class="card" method="post" action="{{ url_for('settings_backup') }}">

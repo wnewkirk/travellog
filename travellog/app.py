@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    send_file, send_from_directory, url_for)
 
-from . import backup, config, db, media, updater
+from . import backup, celebs, config, db, importer, media, updater
 
 
 def create_app(start_worker=True):
@@ -110,9 +110,13 @@ def stats(conn):
     }
 
 
-def trips_query(conn, label=None, year=None, sort="date_desc", ids=None):
+def trips_query(conn, label=None, year=None, sort="date_desc", ids=None, to_scan=False):
     sql = "SELECT t.* FROM trips t"
     where, args = [], []
+    if to_scan:  # has a paper folder but nothing scanned/attached yet
+        where.append("t.id IN (SELECT tl.trip_id FROM trip_labels tl JOIN labels l ON l.id=tl.label_id WHERE l.name=?) "
+                     "AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.owner_type='trip' AND a.owner_id=t.id)")
+        args.append(importer.DOC_LABEL)
     if label:
         sql += " JOIN trip_labels tl ON tl.trip_id=t.id"
         where.append("tl.label_id=?")
@@ -179,6 +183,7 @@ def search(conn, q):
         "SELECT id FROM trips WHERE title LIKE ? OR description LIKE ? OR journal_ref LIKE ?",
         "SELECT trip_id FROM highlights WHERE text LIKE ?",
         "SELECT ti.trip_id FROM trip_items ti JOIN items i ON i.id=ti.item_id WHERE i.name LIKE ?",
+        "SELECT ti.trip_id FROM trip_items ti JOIN item_aliases a ON a.item_id=ti.item_id WHERE a.alias LIKE ?",
         "SELECT owner_id FROM attachments WHERE owner_type='trip' AND (caption LIKE ? OR ocr_text LIKE ? OR original_name LIKE ?)",
         "SELECT t.id FROM trips t JOIN trip_labels tl ON tl.trip_id=t.id JOIN labels l ON l.id=tl.label_id WHERE l.name LIKE ?",
     ]:
@@ -186,17 +191,18 @@ def search(conn, q):
         trip_ids.update(r[0] for r in conn.execute(sql, [like] * n))
     items = conn.execute(
         "SELECT i.*, k.label kind_label, (SELECT COUNT(*) FROM trip_items ti WHERE ti.item_id=i.id) n "
-        "FROM items i JOIN kinds k ON k.key=i.kind WHERE i.name LIKE ? "
+        "FROM items i JOIN kinds k ON k.key=i.kind WHERE (i.name LIKE ? OR i.id IN (SELECT item_id FROM item_aliases WHERE alias LIKE ?)) "
         "AND (k.on_trip=0 OR EXISTS (SELECT 1 FROM trip_items ti WHERE ti.item_id=i.id) OR i.kind NOT IN ('country','state')) "
-        "ORDER BY n DESC, i.name LIMIT 40", (like,)).fetchall()
+        "ORDER BY n DESC, i.name LIMIT 40", (like, like)).fetchall()
     shows = conn.execute("SELECT * FROM shows WHERE title LIKE ? OR venue LIKE ? OR city LIKE ? OR notes LIKE ? "
                          "OR id IN (SELECT owner_id FROM attachments WHERE owner_type='show' AND (caption LIKE ? OR ocr_text LIKE ?)) "
                          "ORDER BY show_date DESC", [like] * 6).fetchall()
     encs = conn.execute(
         "SELECT e.*, i.name celeb FROM encounters e JOIN items i ON i.id=e.celebrity_id "
         "WHERE i.name LIKE ? OR e.place LIKE ? OR e.notes LIKE ? OR e.how LIKE ? "
+        "OR i.id IN (SELECT item_id FROM item_aliases WHERE alias LIKE ?) "
         "OR e.id IN (SELECT owner_id FROM attachments WHERE owner_type='encounter' AND (caption LIKE ? OR ocr_text LIKE ?)) "
-        "ORDER BY e.encounter_date DESC", [like] * 6).fetchall()
+        "ORDER BY e.encounter_date DESC", [like] * 7).fetchall()
     scans = conn.execute("SELECT * FROM attachments WHERE owner_type='inbox' AND (ocr_text LIKE ? OR original_name LIKE ?)",
                          (like, like)).fetchall()
     return {"trips": trips_query(conn, ids=trip_ids), "items": items, "shows": shows, "encounters": encs, "scans": scans}
@@ -311,16 +317,17 @@ def register_routes(app):
         label = opt_id(request.args.get("label"))
         year = request.args.get("year", "").strip()
         sort = request.args.get("sort", "date_desc")
-        rows = trips_query(g.conn, label=label, year=year or None, sort=sort)
+        to_scan = request.args.get("scan") == "todo"
+        rows = trips_query(g.conn, label=label, year=year or None, sort=sort, to_scan=to_scan)
         years = [r[0] for r in g.conn.execute(
             "SELECT DISTINCT substr(start_date,1,4) y FROM trips WHERE start_date IS NOT NULL ORDER BY y DESC")]
         return render_template("trips.html", trips=rows, labels=db.labels(g.conn), label=label, year=year,
-                               sort=sort, years=years)
+                               sort=sort, years=years, to_scan=to_scan)
 
     def render_trip_form(trip, items, highlights, trip_labels, scan=None, sugg=None, error=None):
         conn = g.conn
         kinds = db.kinds(conn, on_trip=True)
-        lists = {k["key"]: db.item_names(conn, k["key"]) for k in kinds}
+        lists = {k["key"]: db.item_choices(conn, k["key"]) for k in kinds}
         return render_template("trip_form.html", trip=trip, items=items, highlights=highlights,
                                trip_labels=trip_labels, kinds=kinds, lists=lists, labels=db.labels(conn),
                                scan=scan, sugg=sugg, error=error)
@@ -524,7 +531,11 @@ def register_routes(app):
         if not k:
             abort(404)
         show_all = request.args.get("all") == "1"
-        return render_template("explore_kind.html", k=k, rows=kind_items(g.conn, kind_key, show_all), show_all=show_all)
+        nick = {}
+        for r in g.conn.execute("SELECT item_id, alias FROM item_aliases WHERE kind=? ORDER BY alias", (kind_key,)):
+            nick.setdefault(r["item_id"], []).append(r["alias"])
+        return render_template("explore_kind.html", k=k, rows=kind_items(g.conn, kind_key, show_all), show_all=show_all,
+                               nick=nick)
 
     @app.get("/items/<int:item_id>")
     def item_detail(item_id):
@@ -545,7 +556,17 @@ def register_routes(app):
         encs = conn.execute("SELECT e.*, t.title trip_title FROM encounters e LEFT JOIN trips t ON t.id=e.trip_id "
                             "WHERE celebrity_id=? ORDER BY encounter_date", (item_id,)).fetchall()
         return render_template("item.html", it=it, k=k, trips=trips_, children=children, parents=parents,
-                               same_kind=same_kind, encs=encs)
+                               same_kind=same_kind, encs=encs, nicknames=db.aliases(conn, item_id))
+
+    @app.post("/items/<int:item_id>/nickname")
+    def item_nickname(item_id):
+        if request.form.get("remove"):
+            db.remove_alias(g.conn, item_id, request.form["remove"])
+            flash("Nickname removed.")
+        else:
+            err = db.add_alias(g.conn, item_id, request.form.get("alias", ""))
+            flash(err or "Nickname added.")
+        return redirect(url_for("item_detail", item_id=item_id) + "#nicknames")
 
     @app.post("/items/<int:item_id>/edit")
     def item_edit(item_id):
@@ -555,8 +576,8 @@ def register_routes(app):
             abort(404)
         k = db.kind(conn, it["kind"])
         name = " ".join(request.form.get("name", "").split()) or it["name"]
-        clash = conn.execute("SELECT id FROM items WHERE kind=? AND name=? AND id!=?", (it["kind"], name, item_id)).fetchone()
-        if clash:
+        clash = db.find_item(conn, it["kind"], name)
+        if clash and clash["id"] != item_id:
             flash(f"There's already an entry named “{name}”. Use Merge below to combine them.")
             return redirect(url_for("item_detail", item_id=item_id))
         parent_id = it["parent_id"]
@@ -612,6 +633,75 @@ def register_routes(app):
                 if th:
                     p["thumb"] = th["id"]
         return render_template("people_met.html", people=list(people.values()))
+
+    @app.get("/people-met/find")
+    def celeb_find():
+        return render_template("celeb_find.html", groups=celebs.find_candidates(g.conn), hows=db.ENCOUNTER_HOW)
+
+    @app.post("/people-met/find")
+    def celeb_find_act():
+        f = request.form
+        tid = opt_id(f.get("trip_id"))
+        action = f.get("action")
+        if action == "add":
+            name = " ".join(f.get("name", "").split())
+            if celebs.accept(g.conn, tid, f.get("raw", ""), name, f.get("how")):
+                flash(f"Added {name} to People We've Met.")
+        elif action == "dismiss":
+            celebs.dismiss(g.conn, tid, f.get("raw", ""))
+        elif action == "dismiss_many":
+            for raw in f.getlist("raws"):
+                celebs.dismiss(g.conn, tid, raw)
+        return redirect(url_for("celeb_find") + (f"#trip-{tid}" if tid else ""))
+
+    @app.route("/import", methods=["GET", "POST"])
+    def import_start():
+        if request.method == "POST":
+            f = request.files.get("workbook")
+            if not f or not f.filename.lower().endswith((".xlsx", ".xlsm")):
+                flash("Please choose an Excel workbook (.xlsx).")
+                return redirect(url_for("import_start"))
+            tmp = config.HOME / "import_tmp"
+            tmp.mkdir(parents=True, exist_ok=True)
+            path = tmp / "upload.xlsx"
+            f.save(path)
+            try:
+                plan = importer.build_plan(g.conn, path)
+            except Exception as e:
+                flash(f"Couldn't read that workbook: {e}")
+                return redirect(url_for("import_start"))
+            finally:
+                path.unlink(missing_ok=True)
+            if not plan["trips"]:
+                flash("No trips were found. The workbook needs a sheet named “Master” or “Master-N” with a Title and Sdate column.")
+                return redirect(url_for("import_start"))
+            return redirect(url_for("import_preview", token=importer.save_plan(plan)))
+        return render_template("import_start.html")
+
+    @app.get("/import/<token>")
+    def import_preview(token):
+        plan = importer.load_plan(token)
+        if not plan:
+            flash("That import preview has expired. Please upload the workbook again.")
+            return redirect(url_for("import_start"))
+        return render_template("import_preview.html", plan=plan, token=token, hows=db.ENCOUNTER_HOW,
+                               new=sum(1 for t in plan["trips"] if not t["existing_id"]),
+                               existing=sum(1 for t in plan["trips"] if t["existing_id"]))
+
+    @app.post("/import/<token>")
+    def import_apply(token):
+        plan = importer.load_plan(token)
+        if not plan:
+            flash("That import preview has expired. Please upload the workbook again.")
+            return redirect(url_for("import_start"))
+        f = request.form
+        chosen = []
+        for i, c in enumerate(plan.get("celebs", [])):
+            if f.get(f"celeb_{i}"):
+                chosen.append({"date": c["date"], "name": f.get(f"celeb_name_{i}", c["name"]), "how": f.get(f"celeb_how_{i}", c["how"])})
+        result = importer.apply(g.conn, plan, chosen)
+        (config.HOME / "import_tmp" / f"{token}.json").unlink(missing_ok=True)
+        return render_template("import_done.html", r=result)
 
     def render_encounter_form(e, error=None):
         conn = g.conn

@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -119,7 +119,24 @@ CREATE TABLE IF NOT EXISTS attachments (
     created_at TEXT NOT NULL
 );
 
+-- v2: nicknames ("also known as") for any list entry
+CREATE TABLE IF NOT EXISTS item_aliases (
+    id INTEGER PRIMARY KEY,
+    item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    alias TEXT NOT NULL COLLATE NOCASE,
+    UNIQUE (kind, alias)
+);
+
+-- v2: names the celebrity finder should not suggest again for a trip
+CREATE TABLE IF NOT EXISTS celeb_dismissed (
+    trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    PRIMARY KEY (trip_id, name)
+);
+
 CREATE INDEX IF NOT EXISTS idx_items_kind ON items(kind);
+CREATE INDEX IF NOT EXISTS idx_alias_item ON item_aliases(item_id);
 CREATE INDEX IF NOT EXISTS idx_trip_items_item ON trip_items(item_id);
 CREATE INDEX IF NOT EXISTS idx_attach_owner ON attachments(owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_trips_date ON trips(start_date);
@@ -198,7 +215,36 @@ def kind(conn, key):
 
 
 def find_item(conn, kind_key, name):
-    return conn.execute("SELECT * FROM items WHERE kind=? AND name=?", (kind_key, name.strip())).fetchone()
+    """Find by name, or by nickname ("Bob" finds "Robert Smith")."""
+    name = " ".join((name or "").split())
+    row = conn.execute("SELECT * FROM items WHERE kind=? AND name=?", (kind_key, name)).fetchone()
+    if row:
+        return row
+    return conn.execute("SELECT i.* FROM item_aliases a JOIN items i ON i.id=a.item_id WHERE a.kind=? AND a.alias=?",
+                        (kind_key, name)).fetchone()
+
+
+def aliases(conn, item_id):
+    return [r["alias"] for r in conn.execute("SELECT alias FROM item_aliases WHERE item_id=? ORDER BY alias", (item_id,))]
+
+
+def add_alias(conn, item_id, alias):
+    """Returns None on success, or an explanation of why not."""
+    alias = " ".join((alias or "").split())
+    it = conn.execute("SELECT * FROM items WHERE id=?", (item_id,)).fetchone()
+    if not alias or not it:
+        return "Please type a nickname."
+    other = find_item(conn, it["kind"], alias)
+    if other and other["id"] != item_id:
+        return f"“{alias}” is already used by “{other['name']}”."
+    if other and other["id"] == item_id:
+        return None  # already its name or one of its nicknames
+    conn.execute("INSERT OR IGNORE INTO item_aliases(item_id,kind,alias) VALUES (?,?,?)", (item_id, it["kind"], alias))
+    return None
+
+
+def remove_alias(conn, item_id, alias):
+    conn.execute("DELETE FROM item_aliases WHERE item_id=? AND alias=?", (item_id, alias))
 
 
 def get_or_create_item(conn, kind_key, raw_name, parent_guess=None):
@@ -241,15 +287,25 @@ def item_ancestors(conn, item_id):
 
 
 def set_trip_items(conn, trip_id, by_kind):
-    """by_kind: {kind_key: [names]} for every on-trip kind shown on the form."""
+    """Replace the trip's list entries with exactly these (used by the trip form)."""
+    _link_items(conn, trip_id, by_kind, replace=True)
+
+
+def add_trip_items(conn, trip_id, by_kind):
+    """Add these list entries to the trip, keeping what's already there (used by import)."""
+    _link_items(conn, trip_id, by_kind, replace=False)
+
+
+def _link_items(conn, trip_id, by_kind, replace):
     # Guess parents for brand-new items from what's on this same trip,
     # e.g. a new city on a trip with exactly one country.
     lookup = {}
     for kk, names in by_kind.items():
         lookup[kk] = [find_item(conn, kk, n) for n in names if n.strip()]
-    conn.execute(
-        "DELETE FROM trip_items WHERE trip_id=? AND item_id IN "
-        "(SELECT i.id FROM items i JOIN kinds k ON k.key=i.kind WHERE k.on_trip=1)", (trip_id,))
+    if replace:
+        conn.execute(
+            "DELETE FROM trip_items WHERE trip_id=? AND item_id IN "
+            "(SELECT i.id FROM items i JOIN kinds k ON k.key=i.kind WHERE k.on_trip=1)", (trip_id,))
     ids = []
     order = {k["key"]: k["sort"] for k in kinds(conn)}  # parents sort before children
     for kk in sorted(by_kind, key=lambda x: order.get(x, 999)):
@@ -288,6 +344,14 @@ def item_names(conn, kind_key):
     return [r["name"] for r in conn.execute("SELECT name FROM items WHERE kind=? ORDER BY name", (kind_key,))]
 
 
+def item_choices(conn, kind_key):
+    """(value, label) pairs for type-ahead lists, nicknames included."""
+    out = [(r["name"], "") for r in conn.execute("SELECT name FROM items WHERE kind=? ORDER BY name", (kind_key,))]
+    out += [(r["alias"], r["name"]) for r in conn.execute(
+        "SELECT a.alias, i.name FROM item_aliases a JOIN items i ON i.id=a.item_id WHERE a.kind=? ORDER BY a.alias", (kind_key,))]
+    return out
+
+
 def link_parent_to_trips(conn, item_id):
     """After an item gets a parent, add the parent(s) to every trip with the item."""
     anc = item_ancestors(conn, item_id)
@@ -306,7 +370,11 @@ def merge_items(conn, keep_id, remove_id):
     conn.execute("DELETE FROM trip_items WHERE item_id=?", (remove_id,))
     conn.execute("UPDATE items SET parent_id=? WHERE parent_id=?", (keep_id, remove_id))
     conn.execute("UPDATE encounters SET celebrity_id=? WHERE celebrity_id=?", (keep_id, remove_id))
+    gone = conn.execute("SELECT kind, name FROM items WHERE id=?", (remove_id,)).fetchone()
+    conn.execute("UPDATE OR IGNORE item_aliases SET item_id=? WHERE item_id=?", (keep_id, remove_id))
     conn.execute("DELETE FROM items WHERE id=?", (remove_id,))
+    if gone:  # the merged-away name becomes a nickname, so typing it still works
+        conn.execute("INSERT OR IGNORE INTO item_aliases(item_id,kind,alias) VALUES (?,?,?)", (keep_id, gone["kind"], gone["name"]))
     link_parent_to_trips(conn, keep_id)
 
 

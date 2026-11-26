@@ -10,6 +10,7 @@ dependencies = [
     "pillow-heif>=0.16",
     "pypdfium2>=4.0",
     "ocrmac>=1.0; sys_platform == 'darwin'",
+    "openpyxl>=3.1",
 ]
 
 [dependency-groups]

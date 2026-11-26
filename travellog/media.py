@@ -265,13 +265,15 @@ def find_known_items(conn, text):
     """Names already in Dad's lists that appear in the text."""
     found = {}
     low = " " + re.sub(r"\s+", " ", text.lower()) + " "
-    rows = conn.execute("SELECT i.kind, i.name FROM items i JOIN kinds k ON k.key=i.kind").fetchall()
-    for r in rows:
-        name = r["name"]
-        if len(name) < 4:
+    rows = [(r["kind"], r["name"], r["name"]) for r in conn.execute("SELECT kind, name FROM items")]
+    # Nicknames count too ("Bob" -> Robert Smith). Only ever a suggestion.
+    rows += [(r["kind"], r["alias"], r["name"]) for r in conn.execute(
+        "SELECT a.kind, a.alias, i.name FROM item_aliases a JOIN items i ON i.id=a.item_id")]
+    for kind_key, needle, name in rows:
+        if len(needle) < 3 or (len(needle) < 4 and needle == name):
             continue
-        if re.search(r"(?<![a-z0-9])" + re.escape(name.lower()) + r"(?![a-z0-9])", low):
-            found.setdefault(r["kind"], []).append(name)
+        if re.search(r"(?<![a-z0-9])" + re.escape(needle.lower()) + r"(?![a-z0-9])", low):
+            found.setdefault(kind_key, []).append(name)
     # Drop names contained in a longer match of the same kind ("Georgia" inside "South Georgia")
     for k, names in found.items():
         found[k] = sorted({n for n in names if not any(n != o and n.lower() in o.lower() for o in names)})

@@ -7,7 +7,7 @@
     {% for v in items.get(key, []) %}<span class="chip{{ ' suggested' if scan and not trip.id }}">{{ v }}<input type="hidden" name="items-{{ key }}" value="{{ v }}"><button type="button" title="Remove">×</button></span>{% endfor %}
     <input class="entry" list="dl-{{ key }}" placeholder="Type and press Return…" autocomplete="off">
   </div>
-  <datalist id="dl-{{ key }}">{% for n in lists[key] %}<option value="{{ n }}">{% endfor %}</datalist>
+  <datalist id="dl-{{ key }}">{% for v, lbl in lists[key] %}<option value="{{ v }}">{{ lbl }}</option>{% endfor %}</datalist>
 {% endmacro %}
 {% block body %}
 <h1>{{ 'Edit: ' ~ trip.title if trip.id else 'Add a trip' }}</h1>
@@ -16,7 +16,7 @@
 <form method="post" enctype="multipart/form-data" action="{{ url_for('trip_edit', trip_id=trip.id) if trip.id else url_for('trip_new') }}">
   {% if scan %}<input type="hidden" name="from_scan" value="{{ scan.id }}">{% endif %}
   <fieldset><legend>The trip</legend>
-    <label>Title</label><input type="text" name="title" value="{{ trip.title or '' }}" placeholder="e.g. Alaska Cruise with Larry and Marilyn" autofocus>
+    <label>Title</label><input type="text" name="title" value="{{ trip.title or '' }}" placeholder="e.g. Alaska Cruise with friends" autofocus>
     <div class="row">
       <div><label>Start date</label><input type="date" id="start_date" name="start_date" value="{{ trip.start_date or '' }}">
         <label class="inline"><input type="checkbox" name="date_approx" {{ 'checked' if trip.date_approx }}> Approximate (we only know the month/year)</label></div>
