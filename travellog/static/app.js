@@ -73,3 +73,18 @@ document.addEventListener("DOMContentLoaded", () => {
   const anyPending = document.querySelector("[data-reload-while-pending]");
   if (anyPending) setTimeout(() => location.reload(), 5000);
 });
+
+// Section menus: moving a file submits right away; "New section…" asks for a name.
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("select[data-move]").forEach(sel => {
+    sel.addEventListener("change", () => {
+      if (sel.value === "new") { location.href = sel.dataset.newUrl; return; }
+      sel.form.submit();
+    });
+  });
+  document.querySelectorAll("select[data-target-select]").forEach(sel => {
+    const box = sel.parentElement.querySelector("[data-new-section]");
+    const sync = () => { if (box) { box.style.display = sel.value === "new" ? "block" : "none"; if (sel.value === "new") box.focus(); } };
+    sel.addEventListener("change", sync); sync();
+  });
+});

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TravelLog quick start</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
+<style>
+  body { background: #fff; }
+  .qs { max-width: 46rem; margin: 1.2rem auto; padding: 0 1rem; font-size: 1.05rem; }
+  .qs h1 { font-size: 1.7rem; margin-bottom: .2rem; }
+  .qs h2 { font-size: 1.15rem; margin: 1rem 0 .3rem; }
+  .qs ol { margin: 0; padding-left: 1.3rem; } .qs li { margin-bottom: .2rem; }
+  @media print { .qs { margin: 0; font-size: 12.5pt; } .qs h2 { margin-top: .7rem; } }
+</style></head>
+<body><div class="qs">
+<div class="noprint actions"><button onclick="window.print()">Print this page</button><a class="btn secondary" href="{{ url_for('help_page') }}">Back to Help</a></div>
+<h1>✈︎ TravelLog — quick start</h1>
+<p class="muted" style="margin-top:0">Keep this next to the Mac. More help: the <b>Help</b> link at the top of TravelLog.</p>
+
+<h2>1. Open TravelLog</h2>
+<ol><li>Click the blue globe icon in the Dock. It opens in the web browser.</li>
+    <li>To close, just close the browser tab.</li></ol>
+
+<h2>2. Add a trip</h2>
+<ol><li><b>+ Add a trip</b> → title, start date, days.</li>
+    <li>In the list boxes, <b>type a name and press Return</b>, then the next one.</li>
+    <li><b>Save trip</b>.</li></ol>
+
+<h2>3. Scan a document</h2>
+<ol><li>Right-click the Desktop → <b>Import from iPhone → Scan Documents</b>. Scan, tap <b>Save</b>.</li>
+    <li>In TravelLog, open the trip → <b>Add photos, tickets or documents</b> → choose the PDF → <b>Upload</b>.
+      (Not sure which trip? Use the <b>Scans</b> page.)</li></ol>
+
+<h2>4. Add photos</h2>
+<ol><li>Open the trip → <b>Choose File</b> → left column <b>Media → Photos</b> → pick favorites (hold ⌘) → <b>Upload</b>.</li></ol>
+
+<h2>5. Find something</h2>
+<ol><li><b>Search</b> box (top right) — finds words anywhere, even inside scans.</li>
+    <li><b>Explore</b> — counts: countries, people, cruise lines, activities. Click a name to see every trip.</li></ol>
+
+<h2>6. Updates and problems</h2>
+<ol><li>Yellow note on the home page? Click <b>Install update</b>. It restarts by itself.</li>
+    <li>Something wrong after an update? <b>Settings → Go back to version …</b></li>
+    <li>Stuck? Reload the page (⌘R), click the Dock icon again, or restart the Mac. Then call {{ helper }}.</li></ol>
+
+<p class="small muted" style="margin-top:1.2rem">Your data is backed up automatically every day.</p>
+</div></body></html>

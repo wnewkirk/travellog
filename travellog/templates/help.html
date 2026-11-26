@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Help{% endblock %}
+{% block body %}
+<div class="help">
+<div class="actions"><h1 style="margin:0;flex:1">Help</h1>
+  <a class="btn secondary" href="{{ url_for('help_quickstart') }}">Printable quick start</a></div>
+
+<div class="card toc">
+  <div><a href="#open">Opening and closing TravelLog</a></div>
+  <div><a href="#trip">Adding a trip</a></div>
+  <div><a href="#scan">Scanning documents</a></div>
+  <div><a href="#photos">Adding photos</a></div>
+  <div><a href="#sections">Trip sections (Photos, Tickets…)</a></div>
+  <div><a href="#people">Pictures of people</a></div>
+  <div><a href="#celebs">Celebrities and shows</a></div>
+  <div><a href="#find">Finding answers</a></div>
+  <div><a href="#fix">Fixing mistakes</a></div>
+  <div><a href="#toscan">Keeping track of scanning</a></div>
+  <div><a href="#updates">Updates</a></div>
+  <div><a href="#backups">Backups</a></div>
+  <div><a href="#trouble">When something isn't working</a></div>
+  <div><a href="#new">What's new</a></div>
+</div>
+
+<h2 id="open">Opening and closing TravelLog</h2>
+<ul>
+  <li><b>To open:</b> click the TravelLog icon (the blue globe) in the Dock. It opens in your web browser.</li>
+  <li><b>To close:</b> just close the browser tab. TravelLog keeps running quietly in the background, which is fine.
+    To shut it down completely, use <b>Settings → Quit TravelLog</b>.</li>
+  <li>Everything stays on this Mac. TravelLog only uses the internet to check for updates.</li>
+</ul>
+
+<h2 id="trip">Adding a trip</h2>
+<ol>
+  <li>Click <b>+ Add a trip</b> on the home page (or <b>Trips → + Add a trip</b>).</li>
+  <li>Fill in the title, start date and number of days. If you only know the month and year, check <b>Approximate</b>.</li>
+  <li>Check the labels that fit — <b>Travel</b>, <b>Clothing Optional</b>, <b>Visit</b>, <b>Paper documents</b> — or type a new one.</li>
+  <li>In the list boxes (countries, cities, people, hotels, cruise lines…) <b>type a name and press <kbd>Return</kbd></b>.
+    Then type the next one. Names you've used before pop up as you type — pick one so the counts stay right.</li>
+  <li>For a new city, you can type “City, Country” — for example <i>Hamilton, Bermuda</i>. Countries and states are added automatically from the cities.</li>
+  <li>Highlights go one per line. Click <b>Save trip</b>.</li>
+</ol>
+
+<h2 id="scan">Scanning documents</h2>
+<p><b>With the iPhone (straight onto the Mac):</b></p>
+<ol>
+  <li>On the Mac, <b>right-click the Desktop</b> → <b>Import from iPhone</b> → <b>Scan Documents</b>.</li>
+  <li>Hold the iPhone over the page; it takes the picture by itself. Do more pages if needed, then tap <b>Save</b>.</li>
+  <li>A PDF appears on the Mac's Desktop.</li>
+</ol>
+<p><b>With the USB scanner:</b> open <b>Image Capture</b> (in Applications). Choose <b>PDF</b>, <b>300 dpi</b>, and
+  “Combine into single document” for multi-page papers. Use 600 dpi and JPEG for photo prints.
+  Don't feed old photos, taped ticket stubs or journals through a feeder.</p>
+<p><b>Then put the scan into TravelLog:</b></p>
+<ul>
+  <li><b>If you know the trip:</b> open the trip, scroll down to <b>Add photos, tickets or documents</b>, choose the file(s),
+    pick a section under <b>Put them in</b> (or leave it on Automatic), and click <b>Upload</b>.</li>
+  <li><b>If you don't (or it's a new trip):</b> go to <b>Scans</b>, add the file, then click <b>Attach to a trip…</b> or <b>Start a new trip from this</b>.</li>
+  <li>TravelLog reads the text in each scan by itself (it takes a few seconds). After that, <b>Search</b> finds words inside your scans.</li>
+  <li>Tip: scan each document separately (itinerary, tickets, hotel) — they're easier to find later.</li>
+</ul>
+
+<h2 id="photos">Adding photos</h2>
+<ol>
+  <li>Open the trip and scroll down to <b>Add photos, tickets or documents</b>.</li>
+  <li>Click <b>Choose File</b>. In the window that opens, look in the left column under <b>Media → Photos</b> to pick from your Photos library.
+    Hold <kbd>⌘</kbd> to pick several.</li>
+  <li>Click <b>Upload</b>.</li>
+</ol>
+<p class="hint">TravelLog keeps its own copy of each photo, so pick your favorites rather than every picture.</p>
+
+<h2 id="sections">Trip sections (Photos, Tickets, Documents…)</h2>
+<ul>
+  <li>On each trip, files are grouped into sections: <b>Photos</b>, <b>Tickets</b>, <b>Documents</b>, <b>Celebrities</b> and <b>Shows</b>,
+    plus any you add. A section only appears on a trip when something is in it.</li>
+  <li><b>To move a file:</b> use the small <b>Move to…</b> menu under it and pick a section. It moves right away.</li>
+  <li><b>Celebrities and Shows:</b> moving a photo there means choosing which celebrity or show it belongs to (★ or 🎭 in the menu).
+    It then also appears on that celebrity's or show's own page. (The celebrity or show has to be added to the trip first.)</li>
+  <li><b>A new section</b> (Maps, Brochures, Journal pages…): choose <b>＋ New section…</b> in any menu and type the name.
+    It becomes available on every trip. Rename, reorder or remove sections in <b>Settings → Trip sections</b>.</li>
+  <li>If you don't pick a section, pictures go to Photos and everything else to Documents.</li>
+</ul>
+
+<h2 id="people">Pictures of people</h2>
+<ul>
+  <li>Click anyone's name (on a trip, in Explore, or in People We've Met) to open their page. Under <b>Photos</b>, add pictures of them.</li>
+  <li>The first picture becomes their <b>main picture</b> — it shows on People We've Met and next to their name on trips.</li>
+  <li>To choose a different one, click any photo and use <b>Use as main picture</b>. This also works on trip photos and celebrity-encounter photos.</li>
+</ul>
+
+<h2 id="celebs">Celebrities and shows</h2>
+<ul>
+  <li><b>Add an encounter:</b> on a trip page click <b>+ Celebrity encounter</b>, or go to <b>People We've Met → + Add an encounter</b>.
+    Encounters don't have to be on a trip.</li>
+  <li><b>Find ones already mentioned in your notes:</b> <b>People We've Met → Look for celebrities in trip notes</b>.
+    For each name, fix the spelling if needed and click <b>Add</b>, or click <b>Not a celebrity</b>. Nothing is added unless you click Add.</li>
+  <li><b>Shows:</b> the <b>Shows</b> page lists plays and shows, with or without a trip.</li>
+</ul>
+
+<h2 id="find">Finding answers</h2>
+<ul>
+  <li><b>Search</b> (top right) looks through everything — trips, people, places, hotels, highlights, celebrities, and the words inside scans.</li>
+  <li><b>Explore</b> shows each list with counts. Click a list, then a name:</li>
+  <li style="list-style:none"><ul>
+    <li>“When was the last time we were in Italy?” → <b>Explore → Countries → Italy</b> (most recent trip is listed first).</li>
+    <li>“How many times have we traveled with our friends the Smiths?” → <b>Explore → People</b>.</li>
+    <li>“How many cruises with Celebrity?” → <b>Explore → Cruise lines</b>.</li>
+    <li>“Where have we done a Helmet Dive?” → <b>Explore → Activities</b>.</li>
+  </ul></li>
+  <li>The counts only include trips where that place or person has been added, so the more you fill in, the better the answers.</li>
+</ul>
+
+<h2 id="fix">Fixing mistakes</h2>
+<ul>
+  <li><b>Change a trip:</b> open it and click <b>Edit</b>.</li>
+  <li><b>Same thing entered two ways</b> (“NYC” and “New York City”): open one of them and use <b>Merge</b>. The other spelling is remembered as a nickname.</li>
+  <li><b>Nicknames:</b> on anyone's page, add other names under <b>Also known as</b> (“Bob”, “RCL”). Typing a nickname finds the right entry.</li>
+  <li><b>Removed a photo or scan by mistake?</b> The file is kept in the <b>TravelLog → deleted</b> folder — call {{ helper }}.</li>
+  <li><b>Deleted a trip by mistake?</b> A backup is made first. See <a href="#backups">Backups</a>.</li>
+</ul>
+
+<h2 id="toscan">Keeping track of scanning</h2>
+<p>On the <b>Trips</b> page, click <b>Still to scan</b> to see trips that have a paper folder (“Paper documents” label) but nothing scanned yet.
+  The list gets shorter as you go.</p>
+
+<h2 id="updates">Updates</h2>
+<ul>
+  <li>When an improvement is ready, a yellow note appears on the home page: <b>Install update</b>. Click it; TravelLog restarts by itself in a few seconds.</li>
+  <li>Your trips, photos and scans are never touched by updates, and a backup is made first.</li>
+  <li>If something doesn't work after an update: <b>Settings → Go back to version …</b>, then tell {{ helper }}.</li>
+</ul>
+
+<h2 id="backups">Backups</h2>
+<ul>
+  <li>TravelLog saves a copy of your data <b>every day</b> automatically, and again before imports, deletions and updates.</li>
+  <li>A copy also goes to the shared Dropbox folder (set in <b>Settings</b>), so your helper has one too. Time Machine backs up everything, including photos.</li>
+  <li><b>To undo something big:</b> <b>Settings → Restore from a backup…</b>, pick a date, click <b>Restore</b>. (Today's data is backed up first.)</li>
+</ul>
+
+<h2 id="trouble">When something isn't working</h2>
+<ol>
+  <li>Reload the page (<kbd>⌘</kbd> <kbd>R</kbd>).</li>
+  <li>Click the TravelLog icon in the Dock again.</li>
+  <li>Restart the Mac, then open TravelLog.</li>
+  <li>Still stuck? Call {{ helper }}. It helps to say which page you were on and what you clicked.
+    {{ helper }} may ask for the files in <b>TravelLog → logs</b> (in your home folder).</li>
+</ol>
+
+<h2 id="new">What's new</h2>
+{% for version, notes in all_notes %}
+  <h3>{{ version }}</h3>
+  <ul>{% for n in notes %}<li>{{ n|safe }}</li>{% endfor %}</ul>
+{% endfor %}
+</div>
+{% endblock %}

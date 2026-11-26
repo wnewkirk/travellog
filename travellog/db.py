@@ -19,7 +19,7 @@ from pathlib import Path
 
 from . import config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
@@ -135,6 +135,16 @@ CREATE TABLE IF NOT EXISTS celeb_dismissed (
     PRIMARY KEY (trip_id, name)
 );
 
+-- v4: sections for a trip's files (one shared list for all trips)
+CREATE TABLE IF NOT EXISTS sections (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    kind TEXT NOT NULL DEFAULT 'files',   -- files | celebrities | shows
+    sort INTEGER NOT NULL DEFAULT 100,
+    builtin INTEGER NOT NULL DEFAULT 0,
+    role TEXT UNIQUE                      -- built-ins only: photos | tickets | documents | celebrities | shows
+);
+
 CREATE INDEX IF NOT EXISTS idx_items_kind ON items(kind);
 CREATE INDEX IF NOT EXISTS idx_alias_item ON item_aliases(item_id);
 CREATE INDEX IF NOT EXISTS idx_trip_items_item ON trip_items(item_id);
@@ -160,6 +170,10 @@ BUILTIN_KINDS = [
 ]
 
 DEFAULT_LABELS = ["Travel", "Clothing Optional", "Visit"]
+
+# role, name, kind, sort. Files go to "photos" or "documents" automatically.
+BUILTIN_SECTIONS = [("photos", "Photos", "files", 10), ("tickets", "Tickets", "files", 20), ("documents", "Documents", "files", 30),
+                    ("celebrities", "Celebrities", "celebrities", 40), ("shows", "Shows", "shows", 50)]
 
 ENCOUNTER_HOW = ["Met in person", "Saw perform", "Photo together", "Autograph", "Saw in person", "Other"]
 
@@ -196,6 +210,17 @@ def init_db(path=None):
         for name in DEFAULT_LABELS:
             conn.execute("INSERT OR IGNORE INTO labels(name) VALUES (?)", (name,))
         conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('seeded','1')")
+    # v3: a main picture for any list entry (people, celebrities, ships...)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(items)")}
+    if "photo_id" not in cols:
+        conn.execute("ALTER TABLE items ADD COLUMN photo_id INTEGER")
+    # v4: which section a trip file is in (NULL = automatic: pictures -> Photos, everything else -> Documents)
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(attachments)")}
+    if "section_id" not in cols:
+        conn.execute("ALTER TABLE attachments ADD COLUMN section_id INTEGER")
+    for role, name, kind, sort in BUILTIN_SECTIONS:
+        if not conn.execute("SELECT 1 FROM sections WHERE role=?", (role,)).fetchone():
+            conn.execute("INSERT OR IGNORE INTO sections(name,kind,sort,builtin,role) VALUES (?,?,?,1,?)", (name, kind, sort, role))
     conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES ('schema_version',?)", (str(SCHEMA_VERSION),))
     conn.commit()
     conn.close()
@@ -376,6 +401,30 @@ def merge_items(conn, keep_id, remove_id):
     if gone:  # the merged-away name becomes a nickname, so typing it still works
         conn.execute("INSERT OR IGNORE INTO item_aliases(item_id,kind,alias) VALUES (?,?,?)", (keep_id, gone["kind"], gone["name"]))
     link_parent_to_trips(conn, keep_id)
+
+
+# ---------- sections ----------
+
+def sections(conn):
+    return conn.execute("SELECT * FROM sections ORDER BY sort, name").fetchall()
+
+
+def auto_section_id(conn, media_type):
+    """Where a file goes when no section was chosen (works even if Photos/Documents were renamed)."""
+    role = "photos" if media_type == "image" else "documents"
+    row = conn.execute("SELECT id FROM sections WHERE role=?", (role,)).fetchone()
+    return row["id"] if row else None
+
+
+def get_or_create_section(conn, name):
+    name = " ".join((name or "").split())
+    if not name:
+        return None
+    row = conn.execute("SELECT * FROM sections WHERE name=?", (name,)).fetchone()
+    if row:
+        return row["id"] if row["kind"] == "files" else None
+    top = conn.execute("SELECT COALESCE(MAX(sort),100) FROM sections").fetchone()[0]
+    return conn.execute("INSERT INTO sections(name,kind,sort,builtin) VALUES (?,?,?,0)", (name, "files", top + 10)).lastrowid
 
 
 # ---------- labels ----------

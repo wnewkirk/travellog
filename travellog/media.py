@@ -198,6 +198,9 @@ def process(att_id):
     att = conn.execute("SELECT * FROM attachments WHERE id=?", (att_id,)).fetchone()
     if att:
         make_thumb(att)
+        if att["ocr_status"] == "skipped":  # e.g. portraits of people: thumbnail only
+            conn.close()
+            return
         status, text = run_ocr(att)
         if status == "error":
             conn.execute("UPDATE attachments SET ocr_status='error', ocr_text='' WHERE id=?", (att_id,))

@@ -1,6 +1,14 @@
 {% extends "base.html" %}{% from "_macros.html" import tripcards with context %}
 {% block title %}Home{% endblock %}
 {% block body %}
+{% if new_notes %}
+<div class="whatsnew">
+  {% for version, notes in new_notes %}<b>New in TravelLog {{ version }}</b>
+  <ul style="margin:.4rem 0">{% for n in notes %}<li>{{ n|safe }}</li>{% endfor %}</ul>{% endfor %}
+  <form method="post" action="{{ url_for('whatsnew_seen') }}" class="actions" style="margin:0">
+    <button>Got it</button><a href="{{ url_for('help_page') }}">Open Help</a></form>
+</div>
+{% endif %}
 {% if update.available %}
 <div class="warn">A new version of TravelLog ({{ update.latest }}) is ready.
   <form method="post" action="{{ url_for('update_install') }}" style="display:inline"><button>Install update</button></form></div>

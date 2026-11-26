@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import target_select with context %}
 {% block title %}{{ a.caption or a.original_name }}{% endblock %}
 {% block body %}
 <p><a href="{{ owner_link }}">← Back{% if owner %} to {{ owner.title }}{% elif a.owner_type == 'inbox' %} to Scans{% endif %}</a></p>
@@ -23,6 +23,24 @@
       <div class="actions"><button>Save</button></div>
     </form>
     {% if a.owner_type == 'inbox' %}<a class="btn" style="width:100%;text-align:center" href="{{ url_for('trip_new', from_scan=a.id) }}">Start a new trip from this scan</a>{% endif %}
+    {% if targets %}
+    <form class="card" id="move" method="post" action="{{ url_for('attachment_move', att_id=a.id) }}" style="margin-top:1rem">
+      <input type="hidden" name="trip_id" value="{{ ctx_trip }}">
+      <b>Move to a section of this trip</b>
+      <div style="margin-top:.4rem">{{ target_select(targets) }}</div>
+      <div class="actions"><button class="secondary">Move</button></div>
+    </form>
+    {% endif %}
+    {% if pic_for %}
+    <div class="card" style="margin-top:1rem"><b>Use as main picture</b>
+      {% for p in pic_for %}
+      <form method="post" action="{{ url_for('attachment_main_picture', att_id=a.id) }}" style="margin:.4rem 0">
+        <input type="hidden" name="item_id" value="{{ p.id }}">
+        <button class="secondary" {{ 'disabled' if p.photo_id == a.id }}>{{ '✓ Main picture of' if p.photo_id == a.id else 'Use for' }} {{ p.name }}</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
     <div class="card" style="margin-top:1rem">
       <b>Text recognition:</b>
       {% if a.ocr_status == 'pending' %}<span data-wait-ocr="{{ a.id }}">reading… (refreshes automatically)</span>

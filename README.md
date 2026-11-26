@@ -22,6 +22,8 @@ Never put `~/TravelLog/data` inside Dropbox/iCloud: sync can corrupt a live data
 
 1. Make the change (with Claude) and run the tests: `uv run pytest -q`
 2. Bump the number in `VERSION` (e.g. `1.0.0` → `1.0.1`). **No bump = no update.**
+   Add a short plain-language entry for the new version at the top of `travellog/whatsnew.py`
+   (Dad sees it on the home page after updating; a test fails if you forget).
 3. Commit and push to `main` on GitHub.
 4. Next time Dad opens TravelLog, Settings and the home page show **Install update**.
    It backs up the database, swaps the code, and restarts. If the new version fails

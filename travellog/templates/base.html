@@ -18,6 +18,7 @@
     <a href="{{ url_for('people_met') }}" class="{{ 'on' if ep.startswith('encounter') or ep=='people_met' }}">People We've Met</a>
     <a href="{{ url_for('shows') }}" class="{{ 'on' if ep.startswith('show') }}">Shows</a>
     <a href="{{ url_for('settings') }}" class="{{ 'on' if ep.startswith('settings') }}">Settings</a>
+    <a href="{{ url_for('help_page') }}" class="{{ 'on' if ep.startswith('help') }}">Help</a>
   </nav>
   <form action="{{ url_for('search_page') }}"><input type="search" name="q" placeholder="Search everything…" value="{{ q or '' }}"></form>
 </div></header>

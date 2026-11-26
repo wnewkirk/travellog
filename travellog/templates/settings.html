@@ -28,9 +28,11 @@
 {% if backup_problem %}<div class="warn">{{ backup_problem }}</div>{% endif %}
 <form class="card" method="post" action="{{ url_for('settings_backup') }}">
   <p style="margin-top:0">A copy of the database is saved every day to <code>{{ home }}/backups</code> (the last 30 are kept).
-  It is also copied to the shared backup folder below, so Bill has a copy too. Time Machine backs up everything, including photos.</p>
+  It is also copied to the shared backup folder below, so your helper has a copy too. Time Machine backs up everything, including photos.</p>
   <label>Shared backup folder</label>
   <input type="text" name="backup_folder" value="{{ s.backup_folder }}" placeholder="e.g. /Users/you/Dropbox/TravelLog Backups">
+  <label>Who to call for help <span class="hint">(shown in Help and the quick start, e.g. “Pat — 555-123-4567”)</span></label>
+  <input type="text" name="help_contact" value="{{ s.help_contact or '' }}" placeholder="Name and phone number">
   <label class="inline"><input type="checkbox" name="copy_media_to_backup" {{ 'checked' if s.copy_media_to_backup }}> Also copy photos and scans there <span class="hint">(uses more Dropbox space)</span></label>
   <p class="small muted">Last backup: {{ s.last_backup or 'never' }}</p>
   <div class="actions"><button>Save</button><button name="now" value="1" class="secondary">Save and back up now</button></div>
@@ -44,6 +46,26 @@
   </form>
 </details>
 {% endif %}
+
+<h2 id="sections">Trip sections</h2>
+<div class="card">
+  <p class="hint" style="margin-top:0">Each trip's photos and papers are grouped into these sections, in this order. A section only appears on a trip when something is in it.
+  Pictures go to the first “Photos” section automatically and everything else to “Documents”, unless you choose. Celebrities and Shows hold files that belong to a celebrity encounter or show.</p>
+  <table>{% for s in sections %}
+    <tr><td><form method="post" action="{{ url_for('settings_sections') }}" class="actions" style="margin:0">
+        <input type="hidden" name="action" value="rename"><input type="hidden" name="id" value="{{ s.id }}">
+        <input type="text" name="name" value="{{ s.name }}" style="max-width:16rem"><button class="secondary">Rename</button></form></td>
+      <td class="small muted">{% if s.kind == 'celebrities' %}celebrity encounters{% elif s.kind == 'shows' %}shows{% elif s.role %}built in · {{ s.n }} file{{ 's' if s.n != 1 }}{% else %}{{ s.n }} file{{ 's' if s.n != 1 }}{% endif %}</td>
+      <td class="num" style="white-space:nowrap">
+        <form method="post" action="{{ url_for('settings_sections') }}" style="display:inline"><input type="hidden" name="action" value="up"><input type="hidden" name="id" value="{{ s.id }}"><button class="secondary" title="Move up">↑</button></form>
+        <form method="post" action="{{ url_for('settings_sections') }}" style="display:inline"><input type="hidden" name="action" value="down"><input type="hidden" name="id" value="{{ s.id }}"><button class="secondary" title="Move down">↓</button></form>
+        {% if not s.builtin %}<form method="post" action="{{ url_for('settings_sections') }}" style="display:inline" data-confirm="Remove the section “{{ s.name }}”? Its files go back to Photos or Documents.">
+          <input type="hidden" name="action" value="delete"><input type="hidden" name="id" value="{{ s.id }}"><button class="danger">Remove</button></form>{% endif %}
+      </td></tr>
+  {% endfor %}</table>
+  <form method="post" action="{{ url_for('settings_sections') }}" class="actions"><input type="hidden" name="action" value="add">
+    <input type="text" name="name" placeholder="New section (e.g. Maps, Brochures, Journal pages)" style="max-width:22rem"><button>Add section</button></form>
+</div>
 
 <h2 id="labels">Labels</h2>
 <div class="card">

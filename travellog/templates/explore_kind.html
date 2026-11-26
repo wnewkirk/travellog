@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "base.html" %}{% from "_macros.html" import avatar with context %}
 {% block title %}{{ k.plural }}{% endblock %}
 {% block body %}
 <p><a href="{{ url_for('explore') }}">← Explore</a></p>
@@ -12,7 +12,7 @@
       <th class="num">Trips</th><th>First</th><th>Most recent</th></tr>
   {% for r in rows %}
   <tr>
-    <td><a href="{{ url_for('item_detail', item_id=r.id) }}">{{ r.name }}</a>{% if nick.get(r.id) %} <span class="muted small">(“{{ nick[r.id]|join('”, “') }}”)</span>{% endif %}</td>
+    <td>{% if k.key in ('person','celebrity') %}{{ avatar(r.photo_id, r.name, 1.8) }} {% endif %}<a href="{{ url_for('item_detail', item_id=r.id) }}">{{ r.name }}</a>{% if nick.get(r.id) %} <span class="muted small">(“{{ nick[r.id]|join('”, “') }}”)</span>{% endif %}</td>
     {% if k.parent_kind %}<td>{{ r.parent_name or '' }}</td>{% endif %}
     <td class="num">{{ r.n }}</td><td>{{ year_of(r.first) }}</td><td>{{ fmt_date(r.last) }}</td>
   </tr>

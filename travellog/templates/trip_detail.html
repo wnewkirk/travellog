@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% from "_macros.html" import gallery, upload_form with context %}
+{% extends "base.html" %}{% from "_macros.html" import gallery, upload_form, avatar, move_menu, target_select with context %}
 {% block title %}{{ t.title }}{% endblock %}
 {% block body %}
 <div class="actions">
@@ -16,7 +16,8 @@
   <dl class="facts">
     {% for k in kinds if items.get(k.key) %}
       <dt>{{ k.plural }}</dt>
-      <dd>{% for i in items[k.key] %}<a href="{{ url_for('item_detail', item_id=i.id) }}">{{ i.name }}</a>{{ ', ' if not loop.last }}{% endfor %}</dd>
+      <dd>{% if k.key == 'person' %}{% for i in items[k.key] %}<span class="namewithpic">{{ avatar(i.photo_id, i.name, 1.8) }}<a href="{{ url_for('item_detail', item_id=i.id) }}">{{ i.name }}</a></span>{% endfor %}
+          {% else %}{% for i in items[k.key] %}<a href="{{ url_for('item_detail', item_id=i.id) }}">{{ i.name }}</a>{{ ', ' if not loop.last }}{% endfor %}{% endif %}</dd>
     {% endfor %}
     {% if t.cost is not none %}<dt>Approximate cost</dt><dd>{{ fmt_money(t.cost) }}</dd>{% endif %}
     {% if t.journal_ref %}<dt>Mom's journal</dt><dd>{{ t.journal_ref }}</dd>{% endif %}
@@ -28,20 +29,60 @@
 <div class="card"><ul style="margin:0">{% for h in highlights %}<li>{{ h.text }}</li>{% endfor %}</ul></div>
 {% endif %}
 
-<h2>Celebrities &amp; shows</h2>
-<div class="card">
-  {% for e in encs %}<div>⭐ <a href="{{ url_for('encounter_detail', enc_id=e.id) }}">{{ e.celeb }}</a> <span class="muted">— {{ e.how }}{% if e.place %}, {{ e.place }}{% endif %}</span></div>{% endfor %}
-  {% for s in shows %}<div>🎭 <a href="{{ url_for('show_detail', show_id=s.id) }}">{{ s.title }}</a> <span class="muted">{{ s.venue }}</span></div>{% endfor %}
-  {% if not encs and not shows %}<p class="muted" style="margin-top:0">None recorded for this trip.</p>{% endif %}
-  <div class="actions">
-    <a class="btn secondary" href="{{ url_for('encounter_new', trip_id=t.id) }}">+ Celebrity encounter</a>
-    <a class="btn secondary" href="{{ url_for('show_new', trip_id=t.id) }}">+ Show</a>
-  </div>
-</div>
+<div id="files"></div>
+{% for sec in sections %}
+  <h2>{{ sec.section.name }}</h2>
+  {% if sec.kind == 'files' %}
+    <div class="gallery">
+      {% for a in sec.files %}
+      <div>
+        <a href="{{ url_for('attachment', att_id=a.id) }}"><img src="{{ url_for('thumb', att_id=a.id) }}" alt="" loading="lazy">
+          <div class="cap">{{ a.caption or a.original_name }}</div></a>
+        {{ move_menu(a, t.id, targets, 's:' ~ (sec.section.id or '')) }}
+      </div>
+      {% endfor %}
+    </div>
+  {% elif sec.kind == 'celebrities' %}
+    {% for g in sec.groups %}
+    <div class="subgroup card">
+      <div class="who">{{ avatar(g.enc.photo_id, g.enc.celeb, 2.4) }}
+        <a href="{{ url_for('encounter_detail', enc_id=g.enc.id) }}"><b>{{ g.enc.celeb }}</b></a>
+        <span class="muted">{{ g.enc.how }}{% if g.enc.place %}, {{ g.enc.place }}{% endif %}</span></div>
+      {% if g.files %}<div class="gallery">{% for a in g.files %}<div>
+        <a href="{{ url_for('attachment', att_id=a.id) }}"><img src="{{ url_for('thumb', att_id=a.id) }}" alt="" loading="lazy">
+          <div class="cap">{{ a.caption or a.original_name }}</div></a>
+        {{ move_menu(a, t.id, targets, 'e:' ~ g.enc.id) }}</div>{% endfor %}</div>{% endif %}
+    </div>
+    {% endfor %}
+  {% elif sec.kind == 'shows' %}
+    {% for g in sec.groups %}
+    <div class="subgroup card">
+      <div class="who">🎭 <a href="{{ url_for('show_detail', show_id=g.show.id) }}"><b>{{ g.show.title }}</b></a>
+        <span class="muted">{{ g.show.venue }}{% if g.show.show_date %} · {{ fmt_date(g.show.show_date) }}{% endif %}</span></div>
+      {% if g.files %}<div class="gallery">{% for a in g.files %}<div>
+        <a href="{{ url_for('attachment', att_id=a.id) }}"><img src="{{ url_for('thumb', att_id=a.id) }}" alt="" loading="lazy">
+          <div class="cap">{{ a.caption or a.original_name }}</div></a>
+        {{ move_menu(a, t.id, targets, 'h:' ~ g.show.id) }}</div>{% endfor %}</div>{% endif %}
+    </div>
+    {% endfor %}
+  {% endif %}
+{% endfor %}
+{% if not sections %}<h2>Photos, tickets &amp; documents</h2><p class="muted">Nothing added yet.</p>{% endif %}
 
-<h2>Photos, tickets &amp; documents</h2>
-{{ gallery(atts) }}
-{{ upload_form('trip', t.id) }}
+<div class="addbar">
+  <a class="btn secondary" href="{{ url_for('encounter_new', trip_id=t.id) }}">+ Celebrity encounter</a>
+  <a class="btn secondary" href="{{ url_for('show_new', trip_id=t.id) }}">+ Show</a>
+</div>
+<form class="card" method="post" action="{{ url_for('upload') }}" enctype="multipart/form-data">
+  <input type="hidden" name="owner_type" value="trip"><input type="hidden" name="owner_id" value="{{ t.id }}">
+  <div class="row">
+    <div><label style="margin-top:0">Add photos, tickets or documents <span class="hint">(you can pick several)</span></label>
+      <input type="file" name="files" multiple></div>
+    <div><label style="margin-top:0">Put them in</label>{{ target_select(targets) }}</div>
+    <div><label style="margin-top:0">Caption <span class="hint">(optional)</span></label><input type="text" name="caption"></div>
+  </div>
+  <div class="actions"><button>Upload</button></div>
+</form>
 
 <div class="pager">
   <div>{% if prev %}<a href="{{ url_for('trip_detail', trip_id=prev.id) }}">← {{ prev.title }}</a>{% endif %}</div>

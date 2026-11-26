@@ -1,9 +1,15 @@
-{% extends "base.html" %}{% from "_macros.html" import trip_table with context %}
+{% extends "base.html" %}{% from "_macros.html" import trip_table, gallery, upload_form with context %}
 {% block title %}{{ it.name }}{% endblock %}
 {% block body %}
 <p><a href="{{ url_for('explore_kind', kind_key=it.kind) }}">← {{ k.plural }}</a></p>
-<h1>{{ it.name }}{% if nicknames %} <span class="muted" style="font-size:1.1rem;font-weight:normal">(“{{ nicknames|join('”, “') }}”)</span>{% endif %}</h1>
-<p class="muted" style="margin-top:0">{{ k.label }}{% if it.parent_name %} · {{ it.parent_name }}{% endif %}{% if it.detail %} · {{ k.detail_label }}: {{ it.detail }}{% endif %}</p>
+<div class="row" style="align-items:center;flex-wrap:nowrap;gap:1.2rem">
+  <div style="flex:0 0 auto">{% if it.photo_id %}<a href="{{ url_for('attachment', att_id=it.photo_id) }}"><img class="portrait" src="{{ url_for('thumb', att_id=it.photo_id) }}" alt=""></a>
+    {% elif it.kind in ('person','celebrity') %}<div class="portrait empty">{{ it.name[:1] }}</div>{% endif %}</div>
+  <div style="flex:1 1 auto">
+    <h1 style="margin-bottom:.2rem">{{ it.name }}{% if nicknames %} <span class="muted" style="font-size:1.1rem;font-weight:normal">(“{{ nicknames|join('”, “') }}”)</span>{% endif %}</h1>
+    <p class="muted" style="margin-top:0">{{ k.label }}{% if it.parent_name %} · {{ it.parent_name }}{% endif %}{% if it.detail %} · {{ k.detail_label }}: {{ it.detail }}{% endif %}{% if it.notes and it.notes|length < 40 %} · {{ it.notes }}{% endif %}</p>
+  </div>
+</div>
 
 {% if it.kind == 'celebrity' %}
   <div class="card">
@@ -26,6 +32,12 @@
 <h2>Inside {{ it.name }}</h2>
 <div class="card itemlist">{% for c in children %}<div><a href="{{ url_for('item_detail', item_id=c.id) }}">{{ c.name }}</a> <span class="muted small">{{ kinds_by_key[c.kind].label }} · {{ c.n }} trip{{ 's' if c.n != 1 }}</span></div>{% endfor %}</div>
 {% endif %}
+
+<h2 id="photos">Photos</h2>
+{{ gallery(photos) }}
+{% if enc_photos %}<p class="small muted" style="margin-bottom:.3rem">From encounters:</p>{{ gallery(enc_photos) }}{% endif %}
+<p class="hint">{% if photos or enc_photos %}To choose the main picture, click a photo and use “Use as main picture”.{% else %}The first photo you add becomes the main picture.{% endif %}</p>
+{{ upload_form('item', it.id, 'Add photos of ' ~ it.name) }}
 
 <h2 id="nicknames">Also known as</h2>
 <div class="card">

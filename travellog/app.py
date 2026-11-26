@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
                    send_file, send_from_directory, url_for)
 
-from . import backup, celebs, config, db, importer, media, updater
+from . import backup, celebs, config, db, importer, media, updater, whatsnew
 
 
 def create_app(start_worker=True):
@@ -35,6 +35,7 @@ def create_app(start_worker=True):
     @app.context_processor
     def _ctx():
         return {"version": config.version(), "fmt_date": fmt_date, "fmt_money": fmt_money,
+                "helper": config.load_settings().get("help_contact") or "your family helper",
                 "year_of": year_of, "kinds_by_key": {k["key"]: k for k in db.kinds(g.conn)}}
 
     register_routes(app)
@@ -115,7 +116,9 @@ def trips_query(conn, label=None, year=None, sort="date_desc", ids=None, to_scan
     where, args = [], []
     if to_scan:  # has a paper folder but nothing scanned/attached yet
         where.append("t.id IN (SELECT tl.trip_id FROM trip_labels tl JOIN labels l ON l.id=tl.label_id WHERE l.name=?) "
-                     "AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.owner_type='trip' AND a.owner_id=t.id)")
+                     "AND NOT EXISTS (SELECT 1 FROM attachments a WHERE (a.owner_type='trip' AND a.owner_id=t.id) "
+                     "OR (a.owner_type='encounter' AND a.owner_id IN (SELECT id FROM encounters WHERE trip_id=t.id)) "
+                     "OR (a.owner_type='show' AND a.owner_id IN (SELECT id FROM shows WHERE trip_id=t.id)))")
         args.append(importer.DOC_LABEL)
     if label:
         sql += " JOIN trip_labels tl ON tl.trip_id=t.id"
@@ -263,17 +266,20 @@ def save_trip(conn, trip_id, data, items, highlights, label_ids, new_label):
     return trip_id
 
 
-def add_uploads(conn, files, owner_type, owner_id, caption=""):
+def add_uploads(conn, files, owner_type, owner_id, caption="", section_id=None):
     n = 0
     for f in files:
         if not f or not f.filename:
             continue
         rel = media.store_upload(f.stream, f.filename, owner_type, owner_id)
         mt = media.media_type_for(f.filename)
-        cur = conn.execute("INSERT INTO attachments(owner_type,owner_id,path,original_name,media_type,caption,ocr_status,created_at) "
-                           "VALUES (?,?,?,?,?,?,?,?)",
-                           (owner_type, owner_id, rel, f.filename, mt, caption, "pending" if mt != "other" else "skipped",
-                            db.now()))
+        status = "skipped" if (mt == "other" or owner_type == "item") else "pending"  # no text reading for portraits
+        cur = conn.execute("INSERT INTO attachments(owner_type,owner_id,path,original_name,media_type,caption,ocr_status,created_at,section_id) "
+                           "VALUES (?,?,?,?,?,?,?,?,?)",
+                           (owner_type, owner_id, rel, f.filename, mt, caption, status, db.now(),
+                            section_id if owner_type == "trip" else None))
+        if owner_type == "item" and mt == "image":  # first picture becomes the main picture
+            conn.execute("UPDATE items SET photo_id=? WHERE id=? AND photo_id IS NULL", (cur.lastrowid, owner_id))
         conn.commit()
         if mt != "other":
             media.worker.add(cur.lastrowid)
@@ -285,7 +291,84 @@ def owner_url(owner_type, owner_id):
     return {"trip": lambda: url_for("trip_detail", trip_id=owner_id),
             "show": lambda: url_for("show_detail", show_id=owner_id),
             "encounter": lambda: url_for("encounter_detail", enc_id=owner_id),
+            "item": lambda: url_for("item_detail", item_id=owner_id),
             "inbox": lambda: url_for("scans")}[owner_type]()
+
+
+def picture_candidates(conn, a):
+    """Which list entries could use this photo as their main picture?"""
+    if a["media_type"] != "image":
+        return []
+    if a["owner_type"] == "item":
+        sql, args = "SELECT * FROM items WHERE id=?", (a["owner_id"],)
+    elif a["owner_type"] == "encounter":
+        sql, args = "SELECT i.* FROM encounters e JOIN items i ON i.id=e.celebrity_id WHERE e.id=?", (a["owner_id"],)
+    elif a["owner_type"] == "trip":
+        sql = ("SELECT i.* FROM trip_items ti JOIN items i ON i.id=ti.item_id WHERE ti.trip_id=? AND i.kind='person' "
+               "UNION SELECT i.* FROM encounters e JOIN items i ON i.id=e.celebrity_id WHERE e.trip_id=? ORDER BY name")
+        args = (a["owner_id"], a["owner_id"])
+    elif a["owner_type"] == "show":
+        sql, args = "SELECT i.* FROM encounters e JOIN items i ON i.id=e.celebrity_id WHERE e.show_id=? ORDER BY name", (a["owner_id"],)
+    else:
+        return []
+    return conn.execute(sql, args).fetchall()
+
+
+def trip_sections(conn, trip_id):
+    """The trip's files grouped into sections. Only sections with something in them are returned."""
+    files = conn.execute("SELECT * FROM attachments WHERE owner_type='trip' AND owner_id=? ORDER BY id", (trip_id,)).fetchall()
+    by_section = {}
+    for a in files:
+        sid = a["section_id"] or db.auto_section_id(conn, a["media_type"])
+        by_section.setdefault(sid, []).append(a)
+    out = []
+    for s in db.sections(conn):
+        if s["kind"] == "files":
+            if by_section.get(s["id"]):
+                out.append({"section": s, "kind": "files", "files": by_section.pop(s["id"])})
+        elif s["kind"] == "celebrities":
+            groups = [{"enc": e, "files": attachments_for(conn, "encounter", e["id"])} for e in conn.execute(
+                "SELECT e.*, i.name celeb, i.photo_id FROM encounters e JOIN items i ON i.id=e.celebrity_id "
+                "WHERE e.trip_id=? ORDER BY e.encounter_date, i.name", (trip_id,))]
+            if groups:
+                out.append({"section": s, "kind": "celebrities", "groups": groups})
+        elif s["kind"] == "shows":
+            groups = [{"show": sh, "files": attachments_for(conn, "show", sh["id"])} for sh in conn.execute(
+                "SELECT * FROM shows WHERE trip_id=? ORDER BY show_date, title", (trip_id,))]
+            if groups:
+                out.append({"section": s, "kind": "shows", "groups": groups})
+    leftovers = [a for v in by_section.values() for a in v]  # e.g. a section that was deleted
+    if leftovers:
+        out.append({"section": {"id": None, "name": "Other files", "kind": "files"}, "kind": "files", "files": leftovers})
+    return out
+
+
+def move_targets(conn, trip_id):
+    """Choices for the 'Move to' menus on a trip page."""
+    secs = [s for s in db.sections(conn) if s["kind"] == "files"]
+    encs = conn.execute("SELECT e.id, i.name FROM encounters e JOIN items i ON i.id=e.celebrity_id WHERE e.trip_id=? ORDER BY i.name",
+                        (trip_id,)).fetchall()
+    shows = conn.execute("SELECT id, title FROM shows WHERE trip_id=? ORDER BY title", (trip_id,)).fetchall()
+    return {"sections": secs, "encounters": encs, "shows": shows}
+
+
+def resolve_target(conn, target, new_name, trip_id):
+    """Turn a menu choice into (owner_type, owner_id, section_id).
+    target: '' (automatic) | 's:<section>' | 'e:<encounter>' | 'h:<show>' | 'new' (use new_name)"""
+    if target == "new" or (new_name or "").strip():
+        sid = db.get_or_create_section(conn, new_name)
+        return ("trip", trip_id, sid) if sid else ("trip", trip_id, None)
+    if target.startswith("s:") and target[2:].isdigit():
+        return "trip", trip_id, int(target[2:])
+    if target.startswith("e:") and target[2:].isdigit():
+        ok = conn.execute("SELECT 1 FROM encounters WHERE id=? AND trip_id=?", (int(target[2:]), trip_id)).fetchone()
+        if ok:
+            return "encounter", int(target[2:]), None
+    if target.startswith("h:") and target[2:].isdigit():
+        ok = conn.execute("SELECT 1 FROM shows WHERE id=? AND trip_id=?", (int(target[2:]), trip_id)).fetchone()
+        if ok:
+            return "show", int(target[2:]), None
+    return "trip", trip_id, None
 
 
 # ---------- routes ----------
@@ -300,9 +383,26 @@ def register_routes(app):
     def home():
         conn = g.conn
         upd = updater.check() if not app.testing else {"available": False}
+        s = config.load_settings()
         return render_template("home.html", stats=stats(conn),
+                               new_notes=whatsnew.unseen(config.version(), s.get("seen_version", "")),
                                recent=trips_query(conn)[:6], on_this_day=on_this_day(conn),
                                update=upd, backup_problem=backup.external_problem())
+
+    @app.post("/whatsnew/seen")
+    def whatsnew_seen():
+        s = config.load_settings()
+        s["seen_version"] = config.version()
+        config.save_settings(s)
+        return redirect(url_for("home"))
+
+    @app.get("/help")
+    def help_page():
+        return render_template("help.html", all_notes=whatsnew.NOTES)
+
+    @app.get("/help/quickstart")
+    def help_quickstart():
+        return render_template("quickstart.html")
 
     @app.get("/search")
     def search_page():
@@ -368,13 +468,14 @@ def register_routes(app):
                             (t["start_date"] or "", t["id"])).fetchone()
         nxt = conn.execute("SELECT id,title FROM trips WHERE (COALESCE(start_date,''), id) > (?, ?) ORDER BY COALESCE(start_date,''), id LIMIT 1",
                            (t["start_date"] or "", t["id"])).fetchone()
-        encs = conn.execute("SELECT e.*, i.name celeb FROM encounters e JOIN items i ON i.id=e.celebrity_id "
+        encs = conn.execute("SELECT e.*, i.name celeb, i.photo_id FROM encounters e JOIN items i ON i.id=e.celebrity_id "
                             "WHERE e.trip_id=? ORDER BY e.encounter_date", (trip_id,)).fetchall()
         shows = conn.execute("SELECT * FROM shows WHERE trip_id=? ORDER BY show_date", (trip_id,)).fetchall()
         return render_template("trip_detail.html", t=t, items=db.trip_items(conn, trip_id),
                                kinds=db.kinds(conn, on_trip=True), labels=db.trip_labels(conn, trip_id),
                                highlights=conn.execute("SELECT * FROM highlights WHERE trip_id=? ORDER BY sort", (trip_id,)).fetchall(),
                                atts=attachments_for(conn, "trip", trip_id), encs=encs, shows=shows,
+                               sections=trip_sections(conn, trip_id), targets=move_targets(conn, trip_id),
                                end=db.end_date(t["start_date"], t["days"]) if t["start_date"] and t["days"] else None,
                                prev=prev, nxt=nxt)
 
@@ -414,11 +515,34 @@ def register_routes(app):
     def upload():
         owner_type = request.form.get("owner_type", "inbox")
         owner_id = opt_id(request.form.get("owner_id")) or 0
-        if owner_type not in ("trip", "show", "encounter", "inbox"):
+        if owner_type not in ("trip", "show", "encounter", "inbox", "item"):
             abort(400)
-        n = add_uploads(g.conn, request.files.getlist("files"), owner_type, owner_id, request.form.get("caption", "").strip())
+        back = owner_url(owner_type, owner_id)
+        section_id = None
+        if owner_type == "trip":
+            owner_type, owner_id, section_id = resolve_target(g.conn, request.form.get("target", ""),
+                                                              request.form.get("new_section", ""), owner_id)
+        n = add_uploads(g.conn, request.files.getlist("files"), owner_type, owner_id, request.form.get("caption", "").strip(),
+                        section_id)
         flash(f"Added {n} file{'s' if n != 1 else ''}. Text recognition runs in the background.")
-        return redirect(owner_url(owner_type, owner_id))
+        return redirect(back)
+
+    @app.post("/attachments/<int:att_id>/move")
+    def attachment_move(att_id):
+        conn = g.conn
+        a = conn.execute("SELECT * FROM attachments WHERE id=?", (att_id,)).fetchone()
+        trip_id = opt_id(request.form.get("trip_id"))
+        if not a or not trip_id or not conn.execute("SELECT 1 FROM trips WHERE id=?", (trip_id,)).fetchone():
+            abort(400)
+        target = request.form.get("target", "")
+        if target == "new" and not request.form.get("new_section", "").strip():
+            flash("Type a name for the new section.")
+            return redirect(url_for("attachment", att_id=att_id, trip=trip_id) + "#move")
+        owner_type, owner_id, section_id = resolve_target(conn, target, request.form.get("new_section", ""), trip_id)
+        conn.execute("UPDATE attachments SET owner_type=?, owner_id=?, section_id=? WHERE id=?",
+                     (owner_type, owner_id, section_id, att_id))
+        flash("Moved.")
+        return redirect(url_for("trip_detail", trip_id=trip_id) + "#files")
 
     @app.get("/scans")
     def scans():
@@ -435,8 +559,32 @@ def register_routes(app):
         owner = None
         if a["owner_type"] == "trip":
             owner = conn.execute("SELECT id, title FROM trips WHERE id=?", (a["owner_id"],)).fetchone()
+        elif a["owner_type"] == "item":
+            owner = conn.execute("SELECT id, name AS title FROM items WHERE id=?", (a["owner_id"],)).fetchone()
+        ctx_trip = None
+        if a["owner_type"] == "trip":
+            ctx_trip = a["owner_id"]
+        elif a["owner_type"] in ("encounter", "show"):
+            tbl = "encounters" if a["owner_type"] == "encounter" else "shows"
+            row = conn.execute(f"SELECT trip_id FROM {tbl} WHERE id=?", (a["owner_id"],)).fetchone()
+            ctx_trip = row["trip_id"] if row else None
         return render_template("attachment.html", a=a, sugg=sugg, trips=db.trip_choices(conn), owner=owner,
-                               owner_link=owner_url(a["owner_type"], a["owner_id"]))
+                               ctx_trip=ctx_trip, targets=move_targets(conn, ctx_trip) if ctx_trip else None,
+                               owner_link=owner_url(a["owner_type"], a["owner_id"]),
+                               pic_for=picture_candidates(conn, a))
+
+    @app.post("/attachments/<int:att_id>/main-picture")
+    def attachment_main_picture(att_id):
+        conn = g.conn
+        a = conn.execute("SELECT * FROM attachments WHERE id=?", (att_id,)).fetchone()
+        item_id = opt_id(request.form.get("item_id"))
+        allowed = {r["id"] for r in picture_candidates(conn, a)} if a else set()
+        if not a or item_id not in allowed:
+            abort(400)
+        conn.execute("UPDATE items SET photo_id=? WHERE id=?", (att_id, item_id))
+        name = conn.execute("SELECT name FROM items WHERE id=?", (item_id,)).fetchone()["name"]
+        flash(f"This is now the main picture for {name}.")
+        return redirect(url_for("item_detail", item_id=item_id))
 
     @app.get("/attachments/<int:att_id>/status")
     def attachment_status(att_id):
@@ -477,6 +625,7 @@ def register_routes(app):
             dest.parent.mkdir(parents=True, exist_ok=True)
             src.rename(dest)
         media.thumb_path(att_id).unlink(missing_ok=True)
+        conn.execute("UPDATE items SET photo_id=NULL WHERE photo_id=?", (att_id,))
         conn.execute("DELETE FROM attachments WHERE id=?", (att_id,))
         flash("Removed. (The file was kept in TravelLog/deleted in case you need it back.)")
         return redirect(owner_url(a["owner_type"], a["owner_id"]))
@@ -502,6 +651,10 @@ def register_routes(app):
     @app.get("/thumb/<int:att_id>")
     def thumb(att_id):
         p = media.thumb_path(att_id)
+        if not p.exists():  # not made yet (or thumbs folder cleared): make it now
+            a = g.conn.execute("SELECT * FROM attachments WHERE id=?", (att_id,)).fetchone()
+            if a and a["media_type"] in ("image", "pdf"):
+                media.make_thumb(a)
         if p.exists():
             return send_file(p)
         return send_from_directory(app.static_folder, "doc.svg")
@@ -555,8 +708,13 @@ def register_routes(app):
         same_kind = [r for r in conn.execute("SELECT id, name FROM items WHERE kind=? AND id!=? ORDER BY name", (it["kind"], item_id))]
         encs = conn.execute("SELECT e.*, t.title trip_title FROM encounters e LEFT JOIN trips t ON t.id=e.trip_id "
                             "WHERE celebrity_id=? ORDER BY encounter_date", (item_id,)).fetchall()
+        photos = attachments_for(conn, "item", item_id)
+        enc_photos = conn.execute(
+            "SELECT a.* FROM attachments a JOIN encounters e ON a.owner_type='encounter' AND a.owner_id=e.id "
+            "WHERE e.celebrity_id=? AND a.media_type='image' ORDER BY a.id", (item_id,)).fetchall()
         return render_template("item.html", it=it, k=k, trips=trips_, children=children, parents=parents,
-                               same_kind=same_kind, encs=encs, nicknames=db.aliases(conn, item_id))
+                               same_kind=same_kind, encs=encs, nicknames=db.aliases(conn, item_id),
+                               photos=photos, enc_photos=enc_photos)
 
     @app.post("/items/<int:item_id>/nickname")
     def item_nickname(item_id):
@@ -620,12 +778,12 @@ def register_routes(app):
     def people_met():
         conn = g.conn
         rows = conn.execute(
-            "SELECT e.*, i.name celeb, i.id celeb_id, t.title trip_title, s.title show_title FROM encounters e "
+            "SELECT e.*, i.name celeb, i.id celeb_id, i.photo_id, t.title trip_title, s.title show_title FROM encounters e "
             "JOIN items i ON i.id=e.celebrity_id LEFT JOIN trips t ON t.id=e.trip_id LEFT JOIN shows s ON s.id=e.show_id "
             "ORDER BY i.name COLLATE NOCASE, e.encounter_date").fetchall()
         people = {}
         for r in rows:
-            p = people.setdefault(r["celeb_id"], {"name": r["celeb"], "id": r["celeb_id"], "encounters": [], "thumb": None})
+            p = people.setdefault(r["celeb_id"], {"name": r["celeb"], "id": r["celeb_id"], "encounters": [], "thumb": r["photo_id"]})
             p["encounters"].append(r)
             if not p["thumb"]:
                 th = conn.execute("SELECT id FROM attachments WHERE owner_type='encounter' AND owner_id=? AND media_type='image' "
@@ -850,7 +1008,9 @@ def register_routes(app):
         conn = g.conn
         labels = conn.execute("SELECT l.*, (SELECT COUNT(*) FROM trip_labels tl WHERE tl.label_id=l.id) n FROM labels l "
                               "ORDER BY name").fetchall()
-        return render_template("settings.html", s=config.load_settings(), backups=backup.list_backups()[:30],
+        secs = conn.execute("SELECT s.*, (SELECT COUNT(*) FROM attachments a WHERE a.section_id=s.id) n FROM sections s "
+                            "ORDER BY sort, name").fetchall()
+        return render_template("settings.html", s=config.load_settings(), backups=backup.list_backups()[:30], sections=secs,
                                backup_problem=backup.external_problem(), update=updater.check(force=True),
                                labels=labels, home=str(config.HOME), engine=media.ocr_engine(),
                                previous=updater.previous_version())
@@ -860,6 +1020,8 @@ def register_routes(app):
         s = config.load_settings()
         s["backup_folder"] = request.form.get("backup_folder", "").strip()
         s["copy_media_to_backup"] = bool(request.form.get("copy_media_to_backup"))
+        if "help_contact" in request.form:
+            s["help_contact"] = request.form.get("help_contact", "").strip()
         config.save_settings(s)
         if request.form.get("now"):
             backup.backup_now("manual")
@@ -894,6 +1056,35 @@ def register_routes(app):
         elif action == "delete":
             conn.execute("DELETE FROM labels WHERE id=?", (opt_id(f.get("id")),))
         return redirect(url_for("settings") + "#labels")
+
+    @app.post("/settings/sections")
+    def settings_sections():
+        conn, f = g.conn, request.form
+        action, sid = f.get("action"), opt_id(f.get("id"))
+        if action == "add":
+            db.get_or_create_section(conn, f.get("name", ""))
+        elif action == "rename" and f.get("name", "").strip():
+            try:
+                conn.execute("UPDATE sections SET name=? WHERE id=?", (" ".join(f["name"].split()), sid))
+            except Exception:
+                flash("A section with that name already exists.")
+        elif action == "delete":
+            row = conn.execute("SELECT * FROM sections WHERE id=?", (sid,)).fetchone()
+            if row and not row["builtin"]:
+                conn.execute("UPDATE attachments SET section_id=NULL WHERE section_id=?", (sid,))  # back to automatic
+                conn.execute("DELETE FROM sections WHERE id=?", (sid,))
+                flash(f"Section “{row['name']}” removed. Its files went back to Photos or Documents.")
+        elif action in ("up", "down"):
+            rows = list(conn.execute("SELECT id, sort FROM sections ORDER BY sort, name"))
+            ids = [r["id"] for r in rows]
+            if sid in ids:
+                i = ids.index(sid)
+                j = i - 1 if action == "up" else i + 1
+                if 0 <= j < len(ids):
+                    ids[i], ids[j] = ids[j], ids[i]
+                    for n, x in enumerate(ids):
+                        conn.execute("UPDATE sections SET sort=? WHERE id=?", ((n + 1) * 10, x))
+        return redirect(url_for("settings") + "#sections")
 
     @app.post("/update/install")
     def update_install():

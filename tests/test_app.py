@@ -476,3 +476,160 @@ def test_celebrity_finder(env):
     conn = db.connect()
     assert db.find_item(conn, "celebrity", "Jhon Denver")["name"] == "John Denver"
     conn.close()
+
+
+# ---------- 1.0.3: pictures of people, help, what's new ----------
+
+def _png(color="red"):
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (60, 80), color).save(buf, "PNG")
+    buf.seek(0)
+    return buf
+
+
+def test_people_pictures(env):
+    app, c, config = env
+    from travellog import db, media
+    tid = add_trip(c, "Cruise", "2015-02-01", person=["Pat & Sam"])
+    r = c.post("/encounters/new", data={"celebrity": "Elton John", "how": "Met in person", "trip_id": str(tid)})
+    conn = db.connect()
+    pat = conn.execute("SELECT id FROM items WHERE name='Pat & Sam'").fetchone()["id"]
+    elton = conn.execute("SELECT id FROM items WHERE name='Elton John'").fetchone()["id"]
+    conn.close()
+    # first photo of a person becomes the main picture; no text reading for portraits
+    c.post("/upload", data={"owner_type": "item", "owner_id": str(pat), "files": [(_png(), "a.png"), (_png("blue"), "b.png")]},
+           content_type="multipart/form-data")
+    conn = db.connect()
+    first, second = [r["id"] for r in conn.execute("SELECT id FROM attachments WHERE owner_type='item' ORDER BY id")]
+    assert conn.execute("SELECT photo_id FROM items WHERE id=?", (pat,)).fetchone()[0] == first
+    assert {r[0] for r in conn.execute("SELECT ocr_status FROM attachments WHERE owner_type='item'")} == {"skipped"}
+    conn.close()
+    assert f"/thumb/{first}" in c.get(f"/items/{pat}").data.decode()
+    assert c.get(f"/thumb/{first}").status_code == 200 and media.thumb_path(first).exists()  # made on demand
+    # choose another; a trip photo can be used for people on that trip and its celebrities
+    c.post(f"/attachments/{second}/main-picture", data={"item_id": str(pat)})
+    c.post("/upload", data={"owner_type": "trip", "owner_id": str(tid), "files": (_png("green"), "group.png")},
+           content_type="multipart/form-data")
+    conn = db.connect()
+    trip_photo = conn.execute("SELECT id FROM attachments WHERE owner_type='trip'").fetchone()["id"]
+    assert conn.execute("SELECT photo_id FROM items WHERE id=?", (pat,)).fetchone()[0] == second
+    conn.close()
+    page = c.get(f"/attachments/{trip_photo}").data.decode()
+    assert "Use for Pat &amp; Sam" in page and "Use for Elton John" in page
+    c.post(f"/attachments/{trip_photo}/main-picture", data={"item_id": str(elton)})
+    assert f"/thumb/{trip_photo}" in c.get("/people-met").data.decode()
+    assert f"/thumb/{trip_photo}" in c.get(f"/trips/{tid}").data.decode()
+    assert f"/thumb/{second}" in c.get("/explore/person").data.decode()
+    # can't pick an unrelated person; removing the photo clears the main picture
+    other = add_trip(c, "Other", "2016-01-01", person=["Lee"])
+    conn = db.connect()
+    lee = conn.execute("SELECT id FROM items WHERE name='Lee'").fetchone()["id"]
+    conn.close()
+    assert c.post(f"/attachments/{trip_photo}/main-picture", data={"item_id": str(lee)}).status_code == 400
+    c.post(f"/attachments/{trip_photo}/delete")
+    conn = db.connect()
+    assert conn.execute("SELECT photo_id FROM items WHERE id=?", (elton,)).fetchone()[0] is None
+    conn.close()
+
+
+def test_photo_column_migration(env):
+    app, c, config = env
+    from travellog import db
+    conn = db.connect()
+    conn.execute("ALTER TABLE items DROP COLUMN photo_id")   # simulate a database from 1.0.2
+    conn.commit()
+    conn.close()
+    db.init_db()
+    conn = db.connect()
+    assert "photo_id" in {r["name"] for r in conn.execute("PRAGMA table_info(items)")}
+    conn.close()
+
+
+def test_help_and_whats_new(env):
+    app, c, config = env
+    from travellog import whatsnew
+    assert c.get("/help").status_code == 200 and "Scanning documents" in c.get("/help").data.decode()
+    qs = c.get("/help/quickstart").data.decode()
+    assert "quick start" in qs and "your family helper" in qs
+    c.post("/settings/backup", data={"backup_folder": "", "help_contact": "Pat — 555-0100"})
+    assert "Pat — 555-0100" in c.get("/help/quickstart").data.decode()
+    home = c.get("/").data.decode()
+    assert f"New in TravelLog {config.version()}" in home
+    c.post("/whatsnew/seen")
+    assert "New in TravelLog" not in c.get("/").data.decode()
+    assert [v for v, _ in whatsnew.unseen("1.0.3", "1.0.1")] == ["1.0.3", "1.0.2"]
+    assert [v for v, _ in whatsnew.unseen("1.0.3", "")] == ["1.0.3"]
+    assert whatsnew.NOTES[0][0] == config.version(), "add release notes for this version to whatsnew.py"
+
+
+def test_trip_sections(env):
+    app, c, config = env
+    from travellog import db
+    tid = add_trip(c, "Trip with files", "2019-03-01")
+    r = c.post("/encounters/new", data={"celebrity": "Elton John", "how": "Saw perform", "trip_id": str(tid)})
+    eid = int(r.headers["Location"].split("/")[-1])
+    r = c.post("/shows/new", data={"title": "Big Show", "trip_id": str(tid)})
+    sid = int(r.headers["Location"].split("/")[-1])
+    conn = db.connect()
+    secs = {s["role"]: s["id"] for s in db.sections(conn) if s["role"]}
+    conn.close()
+    # automatic: picture -> Photos, PDF/other -> Documents. Empty sections don't show.
+    c.post("/upload", data={"owner_type": "trip", "owner_id": str(tid), "target": "",
+                            "files": [(_png(), "beach.png"), (io.BytesIO(b"%PDF-1.4 test"), "itinerary.pdf")]},
+           content_type="multipart/form-data")
+    page = c.get(f"/trips/{tid}").data.decode()
+    assert "<h2>Photos</h2>" in page and "<h2>Documents</h2>" in page and "<h2>Tickets</h2>" not in page
+    assert "<h2>Celebrities</h2>" in page and "<h2>Shows</h2>" in page   # they have an encounter / a show
+    conn = db.connect()
+    photo, pdf = [r["id"] for r in conn.execute("SELECT id FROM attachments ORDER BY id")]
+    conn.close()
+    # upload straight into Tickets, and into a brand-new section
+    c.post("/upload", data={"owner_type": "trip", "owner_id": str(tid), "target": f"s:{secs['tickets']}",
+                            "files": (io.BytesIO(b"%PDF-1.4"), "stub.pdf")}, content_type="multipart/form-data")
+    c.post("/upload", data={"owner_type": "trip", "owner_id": str(tid), "target": "new", "new_section": "Maps",
+                            "files": (io.BytesIO(b"%PDF-1.4"), "map.pdf")}, content_type="multipart/form-data")
+    page = c.get(f"/trips/{tid}").data.decode()
+    assert "<h2>Tickets</h2>" in page and "<h2>Maps</h2>" in page
+    # Maps exists for every trip, but doesn't show on a trip with nothing in it
+    other = add_trip(c, "Empty trip", "2020-01-01")
+    assert "<h2>Maps</h2>" not in c.get(f"/trips/{other}").data.decode()
+    assert ">Maps<" in c.get(f"/trips/{other}").data.decode()          # but it's offered in the menus
+    # move the photo to the celebrity: it belongs to the encounter now and shows on its page
+    c.post(f"/attachments/{photo}/move", data={"trip_id": str(tid), "target": f"e:{eid}"})
+    conn = db.connect()
+    a = conn.execute("SELECT * FROM attachments WHERE id=?", (photo,)).fetchone()
+    assert (a["owner_type"], a["owner_id"]) == ("encounter", eid)
+    conn.close()
+    assert "beach.png" in c.get(f"/encounters/{eid}").data.decode()
+    page = c.get(f"/trips/{tid}").data.decode()
+    assert "<h2>Photos</h2>" not in page and "beach.png" in page          # Photos now empty -> hidden
+    # move the PDF to the show, then back to Documents
+    c.post(f"/attachments/{pdf}/move", data={"trip_id": str(tid), "target": f"h:{sid}"})
+    assert "itinerary.pdf" in c.get(f"/shows/{sid}").data.decode()
+    c.post(f"/attachments/{pdf}/move", data={"trip_id": str(tid), "target": f"s:{secs['documents']}"})
+    conn = db.connect()
+    a = conn.execute("SELECT * FROM attachments WHERE id=?", (pdf,)).fetchone()
+    assert (a["owner_type"], a["owner_id"], a["section_id"]) == ("trip", tid, secs["documents"])
+    # can't move into another trip's encounter
+    r2 = c.post("/encounters/new", data={"celebrity": "Cher", "how": "Saw perform", "trip_id": str(other)})
+    other_enc = int(r2.headers["Location"].split("/")[-1])
+    c.post(f"/attachments/{pdf}/move", data={"trip_id": str(tid), "target": f"e:{other_enc}"})
+    a = conn.execute("SELECT owner_type FROM attachments WHERE id=?", (pdf,)).fetchone()
+    assert a["owner_type"] == "trip"
+    maps = conn.execute("SELECT id FROM sections WHERE name='Maps'").fetchone()["id"]
+    conn.close()
+    # Settings: reorder, rename built-in, remove custom (files fall back to automatic)
+    c.post("/settings/sections", data={"action": "up", "id": str(maps)})
+    c.post("/settings/sections", data={"action": "rename", "id": str(secs["photos"]), "name": "Pictures"})
+    c.post("/settings/sections", data={"action": "delete", "id": str(maps)})
+    c.post("/settings/sections", data={"action": "delete", "id": str(secs["documents"])})   # built-in: refused
+    conn = db.connect()
+    assert conn.execute("SELECT COUNT(*) FROM sections WHERE name='Maps'").fetchone()[0] == 0
+    assert conn.execute("SELECT COUNT(*) FROM sections WHERE role='documents'").fetchone()[0] == 1
+    assert conn.execute("SELECT section_id FROM attachments WHERE original_name='map.pdf'").fetchone()[0] is None
+    assert db.auto_section_id(conn, "image") == secs["photos"]        # renamed/reordered, still the photo section
+    conn.close()
+    page = c.get(f"/trips/{tid}").data.decode()
+    assert "map.pdf" in page and "<h2>Documents</h2>" in page
+    assert c.get("/settings").status_code == 200

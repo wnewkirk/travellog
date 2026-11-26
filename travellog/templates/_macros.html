@@ -53,3 +53,30 @@
   <div class="actions"><button>Upload</button></div>
 </form>
 {% endmacro %}
+
+{% macro avatar(photo_id, name, size=2) %}<span class="avatar" style="width:{{ size }}rem;height:{{ size }}rem;font-size:{{ size*0.45 }}rem">{% if photo_id %}<img src="{{ url_for('thumb', att_id=photo_id) }}" alt="" loading="lazy">{% else %}{{ (name or '?')[:1] }}{% endif %}</span>{% endmacro %}
+
+{% macro move_menu(a, trip_id, targets, current) %}
+<form method="post" action="{{ url_for('attachment_move', att_id=a.id) }}" class="movemenu">
+  <input type="hidden" name="trip_id" value="{{ trip_id }}"><span class="small muted">Section:</span>
+  <select name="target" data-move data-new-url="{{ url_for('attachment', att_id=a.id, trip=trip_id) }}#move" title="Move to another section">
+    <optgroup label="Move to…">
+    {% for s in targets.sections %}<option value="s:{{ s.id }}" {{ 'selected' if current == 's:' ~ s.id }}>{{ s.name }}</option>{% endfor %}
+    </optgroup>
+    {% if targets.encounters %}<optgroup label="Celebrities">{% for e in targets.encounters %}<option value="e:{{ e.id }}" {{ 'selected' if current == 'e:' ~ e.id }}>★ {{ e.name }}</option>{% endfor %}</optgroup>{% endif %}
+    {% if targets.shows %}<optgroup label="Shows">{% for s in targets.shows %}<option value="h:{{ s.id }}" {{ 'selected' if current == 'h:' ~ s.id }}>🎭 {{ s.title }}</option>{% endfor %}</optgroup>{% endif %}
+    <option value="new">＋ New section…</option>
+  </select>
+</form>
+{% endmacro %}
+
+{% macro target_select(targets, name="target") %}
+<select name="{{ name }}" data-target-select>
+  <option value="">Automatic (pictures → Photos, everything else → Documents)</option>
+  <optgroup label="Sections">{% for s in targets.sections %}<option value="s:{{ s.id }}">{{ s.name }}</option>{% endfor %}</optgroup>
+  {% if targets.encounters %}<optgroup label="Celebrities">{% for e in targets.encounters %}<option value="e:{{ e.id }}">★ {{ e.name }}</option>{% endfor %}</optgroup>{% endif %}
+  {% if targets.shows %}<optgroup label="Shows">{% for s in targets.shows %}<option value="h:{{ s.id }}">🎭 {{ s.title }}</option>{% endfor %}</optgroup>{% endif %}
+  <option value="new">＋ New section…</option>
+</select>
+<input type="text" name="new_section" placeholder="Name of the new section (e.g. Maps, Brochures)" data-new-section style="display:none;margin-top:.4rem">
+{% endmacro %}
